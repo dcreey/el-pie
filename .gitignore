@@ -3,3 +3,7 @@ xcuserdata/
 .claude/settings.local.json
 build/
 DerivedData/
+
+# Secrets never go in the repo (lab rule 6)
+.env
+.env.*
