@@ -295,7 +295,7 @@ enum PorParaEngine {
             }
             let todo: Set<String> = ["hacer", "resolver", "terminar", "limpiar", "arreglar", "pagar", "leer", "escribir", "decidir", "descubrir", "aprender", "recorrer", "revisar", "corregir", "contestar", "responder", "explicar", "averiguar", "ver", "investigar", "construir", "pintar", "lavar", "planchar"]
             if todo.contains(n), let p = prevPlain, ["mucho", "mucha", "muchos", "muchas", "poco", "nada", "trabajo", "cosas", "tareas", "pendientes", "monton", "capitulos", "paginas", "cartas", "preguntas", "problemas", "platos", "kilometros", "camino"].contains(p) {
-                if p == "trabajo", !(prev2.map { ["de", "mucho", "el", "un", "tengo", "hay", "tanto", "poco"].contains(plain($0)) } ?? false) { return nil == nil ? purposeVerb(n) : nil }
+                if p == "trabajo", !(prev2.map { ["de", "mucho", "el", "un", "tengo", "hay", "tanto", "poco"].contains(plain($0)) } ?? false) { return purposeVerb(n) }
                 return v(.por, .stillToDo, .medium, "\(p) por \(n): still to be done.", "If it's what the thing is for (algo para comer), it's para.")
             }
             // Too / enough … para + verb

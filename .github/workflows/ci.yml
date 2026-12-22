@@ -1,0 +1,46 @@
+name: 'CI'
+
+# On every push to main and every pull request: SwiftLint (the mistake-only rules in .swiftlint.yml, the same as Exnay's)
+# on Linux, then the app and its unit tests (FlasherTests) on a macOS machine with the newest Xcode it has.
+on:
+  push:
+    branches: ['main']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: 'read'
+
+concurrency:
+  group: 'ci-${{ github.ref }}'
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: 'Lint: Swift'
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 10
+    container: 'ghcr.io/realm/swiftlint:0.65.1@sha256:f47e083201e47a136cda5ae847595bfe00226c444ca226fa74fa5dc648a9b057'
+    steps:
+      - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' # v7.0.1
+        with:
+          persist-credentials: false
+      - run: 'swiftlint lint --strict --quiet --reporter github-actions-logging'
+
+  test:
+    name: 'Build and unit tests'
+    runs-on: 'macos-26'
+    timeout-minutes: 45
+    steps:
+      - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 'Use the newest Xcode on the machine'
+        run: |
+          sudo xcode-select -s "$(find /Applications -maxdepth 1 -name 'Xcode*.app' | sort -V | tail -1)"
+          xcodebuild -version
+      - name: 'Unit tests on an iPhone simulator'
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r in sorted(d, reverse=True) if "iOS" in r for x in d[r] if x["name"].startswith("iPhone")))')
+          xcodebuild test -project Flasher.xcodeproj -scheme Flasher -only-testing:FlasherTests \
+            -destination "id=$UDID" -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO -quiet
