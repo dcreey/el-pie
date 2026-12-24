@@ -1,0 +1,13 @@
+# Manual refreshes for El Pie (lab rule 35). Read weekly by tools/refreshes.mjs in useful-ai-lab.
+# The app is on the App Store, works offline and fetches no data, so it has no data refreshes and no TestFlight expiry.
+
+- id: new-ios-check
+  what: "Check El Pie on the new iOS release; ship a fix if anything broke"
+  why_manual: "Apple ships a major iOS each September; the app is tested on it by a person, and uploading to Apple is the owner's"
+  schedule: { yearly: "10-01" }
+  lead_days: 21
+  who: owner+agent
+  agent_prompt: "In ~/dev/flasher, build with the current Xcode and run scripts/test-ci.sh and scripts/test-integration.sh on the newest iOS simulator (docs/TESTING.md). Fix any failures or new deprecation warnings, with tests, raise CFBundleVersion in project.yml if a release is needed, and commit. Don't push or upload: tell the owner what needs a new App Store build."
+  done_when: { issue: closed }
+  est_time: 2h
+  est_cost: "$0 (Apple Developer membership already paid)"
