@@ -28,7 +28,7 @@ jobs:
       - run: 'swiftlint lint --strict --quiet --reporter github-actions-logging'
 
   test:
-    name: 'Build and unit tests'
+    name: 'Unit tests'
     runs-on: 'macos-26'
     timeout-minutes: 45
     steps:
