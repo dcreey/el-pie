@@ -611,6 +611,7 @@ struct TranslateView: View {
                 Spacer()
                 CopyButton(text: output.translation, identifier: "copy-translation")
             }
+            .zIndex(1)  // iOS 27: selectable text of several lines takes taps meant for the button above it
             if output.direction == .toSpanish {
                 Text(showChecks ? SpanishChecker.highlighted(WordLinks.linked(output.translation), text: output.translation, issues: issues) : WordLinks.linked(output.translation))
                     .font(.callout).textSelection(.enabled)
@@ -791,6 +792,7 @@ struct TranslateView: View {
                 Spacer()
                 if let copy { CopyButton(text: copy, identifier: "copy-card: \(title)") }
             }
+            .zIndex(1)  // iOS 27: selectable text of several lines takes taps meant for the button above it
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)

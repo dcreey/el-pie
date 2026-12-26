@@ -63,6 +63,7 @@ final class TranslateCopyUITests: XCTestCase {
         var tries = 0
         while !element.isHittable && tries < 8 {
             hideKeyboard()
+            if element.isHittable { break }  // it was only behind the keyboard: a swipe could fling past it
             app.scrollViews.firstMatch.swipeUp()
             tries += 1
         }
