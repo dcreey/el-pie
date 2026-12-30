@@ -1,6 +1,15 @@
 import XCTest
 @testable import Flasher
 
+/// The most seconds a speed test may take: `seconds` on a real Mac, three times that on GitHub, whose shared Macs are slower
+/// (up to 0.41 s for a search that must stay under 0.25 s here). Only for wall-clock limits. The CI workflow sets
+/// TEST_RUNNER_CI, which xcodebuild hands to the tests as CI.
+func timeLimit(_ seconds: Double) -> Double {
+    let onCI = ProcessInfo.processInfo.environment["CI"] == "1"
+    print("TIME_LIMIT \(onCI ? seconds * 3 : seconds) s (\(onCI ? "GitHub" : "local"))")
+    return onCI ? seconds * 3 : seconds
+}
+
 /// The dictionary ranks the strongest relationship first: exact matches (weighted by how early the meaning comes and
 /// how common the word is), then a word inside a longer meaning, then prefixes and substrings, then misspellings.
 final class SearchRankingTests: XCTestCase {
@@ -52,7 +61,7 @@ final class SearchRankingTests: XCTestCase {
         let start = Date()
         for q in ["test", "casa", "landlord", "profesora", "hablar", "run", "perro"] { _ = DictionaryIndex.search(q, scope: .all) }
         let average = Date().timeIntervalSince(start) / 7
-        XCTAssertLessThan(average, 0.25, "average search took \(Int(average * 1000)) ms")
+        XCTAssertLessThan(average, timeLimit(0.25), "average search took \(Int(average * 1000)) ms")
         print("SEARCH_AVERAGE_MS \(Int(average * 1000))")
     }
 

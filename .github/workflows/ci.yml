@@ -38,6 +38,8 @@ jobs:
       # The runner's default Xcode: the one GitHub installs simulators for (a newer one may have none)
       - run: 'xcodebuild -version && xcrun simctl list runtimes'
       - name: 'Unit tests on an iPhone simulator'
+        env:
+          TEST_RUNNER_CI: '1' # reaches the tests as CI: more time for the speed tests (timeLimit in SearchRankingTests.swift)
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r in sorted(d, reverse=True) if "iOS" in r for x in d[r] if x["name"].startswith("iPhone")))')
           xcodebuild test -project Flasher.xcodeproj -scheme Flasher -only-testing:FlasherTests \

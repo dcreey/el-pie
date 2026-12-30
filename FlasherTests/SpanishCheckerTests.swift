@@ -467,7 +467,7 @@ final class SpanishCheckerTests: XCTestCase {
         _ = CountryTranslation.localize("Hola.")
         let start = Date()
         for _ in 0..<20 { _ = CountryTranslation.localize("Mañana voy a coger el tren para ver a mi familia, que vive lejos de la ciudad.") }
-        XCTAssertLessThan(Date().timeIntervalSince(start) / 20, 0.05)
+        XCTAssertLessThan(Date().timeIntervalSince(start) / 20, timeLimit(0.05))
     }
 
     func testMissingSomeoneIsExtrañar() {
