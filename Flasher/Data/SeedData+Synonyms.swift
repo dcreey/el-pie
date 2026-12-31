@@ -22,7 +22,7 @@ extension SeedData {
         // buscar / encontrar
         "encontrar":    ["hallar", "localizar"],
         // regresar / volver
-        "regresar":     ["volver", "retornar", "volver"],
+        "regresar":     ["volver", "retornar"],
         "volver":       ["regresar", "retornar"],
         // manejar / conducir
         "manejar":      ["conducir"],
@@ -52,7 +52,7 @@ extension SeedData {
         // ayudar / apoyar / auxiliar
         "ayudar":       ["apoyar", "auxiliar", "asistir"],
         // comer / alimentarse
-        "comer":        ["alimentarse", "comer"],
+        "comer":        ["alimentarse"],
         // agarrar / tomar / coger
         "agarrar":      ["tomar", "asir"],
         "tomar":        ["agarrar", "asir"],

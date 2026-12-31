@@ -357,14 +357,15 @@ enum MoodTenseLabels {
             // With the subjunctive clause first (cuando llegues, te llamo), the main verb comes after it
             let main = mainBefore ?? verbs[(k + 1)...].first { !$0.isSubjunctive && $0.base != nil }
             guard let main, let mainBase = main.base else {
-                lines.append(verb.isSubjunctive ? "\(word.capitalizedFirst) is the \(name). \(verb.tense.meaning)" : "\(word.capitalizedFirst) is \(indicative(verb)): a plain statement.")
+                lines.append("\(word.capitalizedFirst) is the \(name). \(verb.tense.meaning)")
                 continue
             }
             let mainName = main.tense.name
-            let mainPast = [.preterite, .imperfect].contains(mainBase) || (main.perfect && mainBase == .imperfect)
+            let mainPast = [.preterite, .imperfect].contains(mainBase)
             // Rewritten only for "main que sub" at the end of the sentence, so the other tense is sure to read right
-            let mainAt: Int? = main.position
-            let plain = mainBefore != nil && main.verb != "poder" && !verb.perfect && !main.perfect && k == verbs.count - 1 && mainAt.map { $0 + 1 < words.count && words[$0 + 1] == "que" && ($0 == 0 || words[$0 - 1] != "hace") } == true
+            let mainAt = main.position
+            let plain = mainBefore != nil && main.verb != "poder" && !verb.perfect && !main.perfect && k == verbs.count - 1
+                && mainAt + 1 < words.count && words[mainAt + 1] == "que" && (mainAt == 0 || words[mainAt - 1] != "hace")
                 && words.filter { $0 == main.word }.count == 1
             if mainBase == .conditional {
                 lines.append("The main verb, \(main.word), is in the conditional, which takes a past subjunctive just like a past verb: \(word).")
@@ -535,5 +536,4 @@ enum MoodTenseLabels {
 
 private extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
-    var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() }
 }

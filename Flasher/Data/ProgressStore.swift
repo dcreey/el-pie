@@ -20,7 +20,7 @@ final class ProgressStore {
     private let equippedAccessoriesKey = "equipped_accessories_v1"
 
     private(set) var unlockedAchievements: Set<String> = []
-    // Maps trigger rawValue → last 225-word cycle in which it fired
+    // Maps trigger rawValue → last milestone cycle in which it fired
     private(set) var lastFiredMilestoneCycle: [String: Int] = [:]
 
     // Accessory / token system
@@ -38,17 +38,13 @@ final class ProgressStore {
 
     func recordMilestoneFired(_ trigger: AchievementTrigger, cycle: Int) {
         lastFiredMilestoneCycle[trigger.rawValue] = cycle
-        if let data = try? JSONEncoder().encode(lastFiredMilestoneCycle) {
-            UserDefaults.standard.set(data, forKey: milestoneCyclesKey)
-        }
+        encode(lastFiredMilestoneCycle, forKey: milestoneCyclesKey)
     }
 
     func unlock(_ name: String) -> Bool {
         guard !unlockedAchievements.contains(name) else { return false }
         unlockedAchievements.insert(name)
-        if let data = try? JSONEncoder().encode(Array(unlockedAchievements)) {
-            UserDefaults.standard.set(data, forKey: achievementsKey)
-        }
+        encode(Array(unlockedAchievements), forKey: achievementsKey)
         return true
     }
 
@@ -105,30 +101,27 @@ final class ProgressStore {
     // MARK: - Study
 
     func incrementSessionCorrect(wordID: String, sentenceIdx: Int) {
-        var p = progressFor(wordID)
-        p.sessionCorrectCount = min(p.sessionCorrectCount + 1, SeedData.neededSessions)
-        p.lastSentenceIdx = sentenceIdx
-        p.lastCorrectSession = currentSessionNumber
-        p.priorityDate = nil
-        p.lastReviewDate = Date()
-        progress[wordID] = p
-        save()
+        mutateProgress(wordID) { p in
+            p.sessionCorrectCount = min(p.sessionCorrectCount + 1, SeedData.neededSessions)
+            p.lastSentenceIdx = sentenceIdx
+            p.lastCorrectSession = currentSessionNumber
+            p.priorityDate = nil
+            p.lastReviewDate = Date()
+        }
     }
 
     func recordWrong(wordID: String) {
-        var p = progressFor(wordID)
-        p.totalWrongCount += 1
-        p.lastReviewDate = Date()
-        progress[wordID] = p
-        save()
+        mutateProgress(wordID) { p in
+            p.totalWrongCount += 1
+            p.lastReviewDate = Date()
+        }
     }
 
     func recordLearnWord(wordID: String) {
-        var p = progressFor(wordID)
-        p.learnWordCount += 1
-        p.lastReviewDate = Date()
-        progress[wordID] = p
-        save()
+        mutateProgress(wordID) { p in
+            p.learnWordCount += 1
+            p.lastReviewDate = Date()
+        }
     }
 
     // MARK: - Accessory tokens
@@ -166,57 +159,38 @@ final class ProgressStore {
     private func saveAccessoryState() {
         UserDefaults.standard.set(totalCorrectAnswers, forKey: correctAnswersKey)
         UserDefaults.standard.set(accessoryTokens, forKey: accessoryTokensKey)
-        if let d = try? JSONEncoder().encode(Array(unlockedAccessoryIDs)) {
-            UserDefaults.standard.set(d, forKey: unlockedAccessoriesKey)
-        }
-        if let d = try? JSONEncoder().encode(Array(equippedAccessoryIDs)) {
-            UserDefaults.standard.set(d, forKey: equippedAccessoriesKey)
-        }
+        encode(Array(unlockedAccessoryIDs), forKey: unlockedAccessoriesKey)
+        encode(Array(equippedAccessoryIDs), forKey: equippedAccessoriesKey)
     }
 
     // MARK: - Dictionary actions
 
     /// Puts a word back into the learning pool, discarding earlier progress.
     func flagForRelearning(wordID: String) {
-        var p = progressFor(wordID)
-        p.sessionCorrectCount = 0
-        p.placementPassed = false
-        p.permanentlySkipped = false
-        p.lastCorrectSession = -99
-        p.flaggedForRelearn = true
-        p.lastReviewDate = Date()
-        progress[wordID] = p
-        save()
+        mutateProgress(wordID) { resetForRelearning(&$0) }
     }
 
-    /// Flags the word for relearning and moves it to the front of the next study session.
     /// Words in the flashcard queue, most recently queued first.
     var queuedWordIDs: [String] {
         progress.filter { $0.value.priorityDate != nil }.sorted { $0.value.priorityDate! > $1.value.priorityDate! }.map(\.key)
     }
 
+    /// Flags the word for relearning and moves it to the front of the next study session.
     func moveToTopOfQueue(wordID: String) {
         // Queued words are kept in the saved list for good, even after they're studied
         SavedWords.shared.add(wordID)
-        flagForRelearning(wordID: wordID)
-        var p = progressFor(wordID)
-        p.priorityDate = Date()
-        progress[wordID] = p
-        save()
+        mutateProgress(wordID) { p in
+            resetForRelearning(&p)
+            p.priorityDate = Date()
+        }
     }
 
     func removeFromQueue(wordID: String) {
-        var p = progressFor(wordID)
-        p.priorityDate = nil
-        progress[wordID] = p
-        save()
+        mutateProgress(wordID) { $0.priorityDate = nil }
     }
 
     func permanentlySkip(wordID: String) {
-        var p = progressFor(wordID)
-        p.permanentlySkipped = true
-        progress[wordID] = p
-        save()
+        mutateProgress(wordID) { $0.permanentlySkipped = true }
     }
 
     func isPermanentlySkipped(_ wordID: String) -> Bool {
@@ -228,12 +202,11 @@ final class ProgressStore {
     }
 
     func markLearned(wordID: String, sentenceIdx: Int) {
-        var p = progressFor(wordID)
-        p.sessionCorrectCount = SeedData.neededSessions
-        p.lastSentenceIdx = sentenceIdx
-        p.lastReviewDate = Date()
-        progress[wordID] = p
-        save()
+        mutateProgress(wordID) { p in
+            p.sessionCorrectCount = SeedData.neededSessions
+            p.lastSentenceIdx = sentenceIdx
+            p.lastReviewDate = Date()
+        }
     }
 
     // MARK: - Placement
@@ -276,37 +249,45 @@ final class ProgressStore {
 
     // MARK: - Persistence
 
+    private func mutateProgress(_ wordID: String, _ update: (inout WordProgress) -> Void) {
+        var p = progressFor(wordID)
+        update(&p)
+        progress[wordID] = p
+        save()
+    }
+
+    private func resetForRelearning(_ p: inout WordProgress) {
+        p.sessionCorrectCount = 0
+        p.placementPassed = false
+        p.permanentlySkipped = false
+        p.lastCorrectSession = -99
+        p.flaggedForRelearn = true
+        p.lastReviewDate = Date()
+    }
+
+    private func encode<T: Encodable>(_ value: T, forKey key: String) {
+        if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: key) }
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, forKey key: String) -> T? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
     private func save() {
-        if let data = try? JSONEncoder().encode(progress) {
-            UserDefaults.standard.set(data, forKey: progressKey)
-        }
+        encode(progress, forKey: progressKey)
         UserDefaults.standard.set(placementCompleted, forKey: placementKey)
     }
 
     private func load() {
         placementCompleted = UserDefaults.standard.bool(forKey: placementKey)
         currentSessionNumber = UserDefaults.standard.integer(forKey: sessionKey)
-        if let data = UserDefaults.standard.data(forKey: achievementsKey),
-           let names = try? JSONDecoder().decode([String].self, from: data) {
-            unlockedAchievements = Set(names)
-        }
-        if let data = UserDefaults.standard.data(forKey: milestoneCyclesKey),
-           let cycles = try? JSONDecoder().decode([String: Int].self, from: data) {
-            lastFiredMilestoneCycle = cycles
-        }
+        if let names = decode([String].self, forKey: achievementsKey) { unlockedAchievements = Set(names) }
+        if let cycles = decode([String: Int].self, forKey: milestoneCyclesKey) { lastFiredMilestoneCycle = cycles }
         totalCorrectAnswers = UserDefaults.standard.integer(forKey: correctAnswersKey)
         accessoryTokens = UserDefaults.standard.integer(forKey: accessoryTokensKey)
-        if let d = UserDefaults.standard.data(forKey: unlockedAccessoriesKey),
-           let arr = try? JSONDecoder().decode([String].self, from: d) {
-            unlockedAccessoryIDs = Set(arr)
-        }
-        if let d = UserDefaults.standard.data(forKey: equippedAccessoriesKey),
-           let arr = try? JSONDecoder().decode([String].self, from: d) {
-            equippedAccessoryIDs = Set(arr)
-        }
-        guard let data = UserDefaults.standard.data(forKey: progressKey),
-              let decoded = try? JSONDecoder().decode([String: WordProgress].self, from: data)
-        else { return }
-        progress = decoded
+        if let arr = decode([String].self, forKey: unlockedAccessoriesKey) { unlockedAccessoryIDs = Set(arr) }
+        if let arr = decode([String].self, forKey: equippedAccessoriesKey) { equippedAccessoryIDs = Set(arr) }
+        if let decoded = decode([String: WordProgress].self, forKey: progressKey) { progress = decoded }
     }
 }

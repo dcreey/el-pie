@@ -48,8 +48,8 @@ struct StudyView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { inputFocused = true }
         .overlay {
-            if vm.pendingAchievement != nil {
-                AchievementToastView(toast: vm.pendingAchievement!) {
+            if let toast = vm.pendingAchievement {
+                AchievementToastView(toast: toast) {
                     vm.pendingAchievement = nil
                 }
                 .transition(.opacity)
@@ -59,7 +59,7 @@ struct StudyView: View {
         .onChange(of: vm.pendingAchievement != nil) { _, isShowing in
             if isShowing {
                 inputFocused = false
-                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                dismissKeyboard()
             }
         }
     }

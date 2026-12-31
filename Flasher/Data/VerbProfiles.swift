@@ -41,14 +41,12 @@ enum VerbProfiles {
         return result
     }()
 
-    private static func words(_ text: String) -> Set<String> {
-        Set(text.split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init))
-    }
+    private static let rareVerbs: Set<String> = ["placer", "acaecer", "acontecer"]
 
     private static func base(_ infinitive: String) -> String { infinitive.hasSuffix("se") ? String(infinitive.dropLast(2)) : infinitive }
 
     /// Literary or archaic verbs whose forms nobody says: kept out of drills.
-    static func isRare(_ infinitive: String) -> Bool { words("placer acaecer acontecer").contains(base(infinitive)) }
+    static func isRare(_ infinitive: String) -> Bool { rareVerbs.contains(base(infinitive)) }
 
     /// The profile of an infinitive ("levantarse" resolves to "levantar"). Verbs without an entry are person verbs.
     static func profile(_ infinitive: String) -> VerbProfile {

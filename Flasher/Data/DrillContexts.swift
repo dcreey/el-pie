@@ -112,7 +112,7 @@ enum DrillContexts {
     private static let talkVerbs: Set<String> = [
         "hablar", "platicar", "conversar", "discutir", "charlar", "gritar", "cantar", "rezar", "llamar", "preguntar", "contestar",
         "responder", "decir", "contar", "explicar", "comentar", "opinar", "murmurar", "susurrar", "quejar", "saludar", "avisar",
-        "anunciar", "presentar", "negociar", "debatir", "argumentar", "protestar", "bromear", "reír", "gritar",
+        "anunciar", "presentar", "negociar", "debatir", "argumentar", "protestar", "bromear", "reír",
     ]
     private static let foodVerbs: Set<String> = ["comer", "beber", "cenar", "desayunar", "almorzar", "cocinar", "merendar", "tomar", "probar", "hornear", "freír"]
     private static let moveVerbs: Set<String> = [

@@ -226,8 +226,6 @@ enum Conjugator {
             imperfect: [p + "veía", p + "veías", p + "veía", p + "veíamos", p + "veíais", p + "veían"])
     }
 
-    private static let sixes = ["o", "as", "a", "amos", "áis", "an"]
-
     private static let irregulars: [Entry<Irr>] = [
         Entry("ser", false, Irr(
             participle: "sido", gerund: "siendo",
@@ -493,13 +491,10 @@ enum Conjugator {
             case .iie: s = Conjugator.replacingLast("i", with: "ie", in: s)
             case .uediaeresis: s = Conjugator.replacingLast("o", with: "üe", in: s)
             }
+            if isUir { s = uirStem }
             if let stressed {
                 let accented: Character = ["i": "í", "u": "ú"][stressed] ?? stressed
                 s = Conjugator.replacingLast(stressed, with: String(accented), in: s)
-            }
-            if isUir {
-                s = uirStem
-                if let stressed { s = Conjugator.replacingLast(stressed, with: String(["i": "í", "u": "ú"][stressed] ?? stressed), in: s) }
             }
             return s
         }

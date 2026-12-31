@@ -100,23 +100,6 @@ enum DrillRelatedContext {
         "b": (["caro"], []),
     ]
 
-    private static let copulas: [String: (singular: String, plural: String)] = [
-        "estaba": ("estaba", "estaban"), "era": ("era", "eran"), "está": ("está", "están"), "es": ("es", "son"),
-        "fue": ("fue", "fueron"), "estuvo": ("estuvo", "estuvieron"), "será": ("será", "serán"), "estará": ("estará", "estarán"),
-    ]
-
-    /// Adjectives that would already say the result of the verb ("estaba roto" before "rompió"), so the second sentence
-    /// never gives away or contradicts the first.
-    private static func resultOf(_ infinitive: String) -> Set<String> {
-        let table: [(prefix: String, adjectives: Set<String>)] = [
-            ("romp", ["roto"]), ("rompe", ["roto"]), ("quebr", ["roto"]), ("abr", ["abierto"]), ("cerr", ["cerrado"]),
-            ("limpi", ["limpio", "sucio"]), ("lav", ["limpio", "sucio"]), ("barr", ["limpio", "sucio"]), ("ensuci", ["sucio", "limpio"]),
-            ("mancha", ["sucio", "limpio"]), ("moj", ["mojado"]), ("cans", ["cansado"]), ("preocup", ["preocupado"]),
-            ("llen", ["lleno", "vacío"]), ("vaci", ["lleno", "vacío"]), ("enferm", ["enfermo"]), ("prepar", ["listo"]),
-        ]
-        return table.first { infinitive.hasPrefix($0.prefix) }?.adjectives ?? []
-    }
-
     /// The tense each pool's second sentence is in.
     private enum Tense { case imperfect, present, preterite, future }
     private static func tense(of pool: String) -> Tense? {
@@ -183,8 +166,6 @@ enum DrillRelatedContext {
 
     /// "de el libro" is "del libro".
     private static func de(_ definite: String) -> String { definite.hasPrefix("el ") ? "del " + definite.dropFirst(3) : "de " + definite }
-
-    private static func capitalized(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
     private static let timeWords = ["ayer", "mañana", "hoy", "ahora", "antes", "luego", "después", "todavía"]
 
@@ -253,34 +234,8 @@ enum DrillRelatedContext {
         return lines.map { (verb: $0.0, text: $0.1) }
     }
 
-    /// A random state of the object ("La caja estará limpia") rarely follows from what the first sentence did, so it is off:
-    /// the second sentence talks about the object, needs it or looks for it instead.
-    private static let describeStates = false
-
     static func sentence(pool: String, thing: Thing, seed: Int, infinitive: String, target: String) -> String? {
-        guard let words = adjectives[thing.kind] else { return nil }
-        let subject = capitalized(thing.definite)
-        let lower = thing.definite
-        let avoided = resultOf(infinitive)
-        func adjective(_ list: [String], _ index: Int) -> String? {
-            let list = list.filter { !avoided.contains($0) }
-            guard !list.isEmpty else { return nil }
-            // The object is picked with seed % (number of objects); these use other parts of the seed so the choices vary independently
-            return DrillAdjectives.inflect(list[(seed / 11 + index) % list.count], feminine: thing.feminine, plural: thing.plural)
-        }
-        func copula(_ form: String) -> String { thing.plural ? copulas[form]!.plural : copulas[form]!.singular }
-        /// "El libro era caro.": a trait with ser, or a state with estar. Falls back to the other when a kind has only one.
-        func describe(_ form: String, prefix: String = "", subjectText: String? = nil) -> String? {
-            let isSer = ["era", "es", "fue", "será"].contains(form)
-            // Only states (estar): "La tienda estaba cerrada" follows from the first sentence. A trait with ser ("La oficina
-            // será antigua") says nothing about what just happened, so it is left out and the other sentence kinds are used.
-            guard !isSer, describeStates else { return nil }
-            let list = words.estar
-            guard let adj = adjective(list, form.count) else { return nil }
-            let form = words.estar.isEmpty && !isSer ? (["estaba": "era", "está": "es", "estuvo": "fue", "estará": "será"][form] ?? form) : form
-            let usedForm = words.ser.isEmpty && isSer ? (["era": "estaba", "es": "está", "fue": "estuvo", "será": "estará"][form] ?? form) : form
-            return prefix + (prefix.isEmpty ? subject : subjectText ?? lower) + " " + copula(usedForm) + " " + adj + "."
-        }
+        guard adjectives[thing.kind] != nil else { return nil }
         let wantNeeded = !(infinitive.hasPrefix("necesit") || infinitive.hasPrefix("busc"))
         let places = thing.kind == "l" || thing.kind == "c"
         let wantTalk = !infinitive.hasPrefix("habl") && !infinitive.hasPrefix("pregunt") && !infinitive.hasPrefix("coment")
@@ -289,32 +244,24 @@ enum DrillRelatedContext {
         let referring = followUps(pool: pool, thing: thing).filter { $0.verb != base }.map { Optional($0.text) }
         switch pool {
         case "imperfectScenes":
-            found = [describe("estaba"), describe("era"),
-                     wantNeeded && !places ? "Se necesita\(thing.plural ? "ban" : "ba") \(thing.direct)." : nil,
+            found = [wantNeeded && !places ? "Se necesita\(thing.plural ? "ban" : "ba") \(thing.direct)." : nil,
                      wantNeeded ? "Todos buscaban \(thing.direct)." : nil,
                      wantTalk ? "Todos hablaban \(de(thing.definite))." : nil]
         case "presentStates":
-            found = [describe("está"), describe("es"),
-                     wantNeeded && !places ? "Se necesita\(thing.plural ? "n" : "") \(thing.direct)." : nil,
+            found = [wantNeeded && !places ? "Se necesita\(thing.plural ? "n" : "") \(thing.direct)." : nil,
                      wantTalk ? "Todos hablan \(de(thing.definite))." : nil]
         case "pastCloses":
-            found = [describe("fue"), describe("estuvo"),
-                     wantTalk ? "Todos hablaron \(de(thing.definite))." : nil,
+            found = [wantTalk ? "Todos hablaron \(de(thing.definite))." : nil,
                      wantTalk ? "Nadie preguntó por \(thing.definite)." : nil]
         case "futureCloses":
-            found = [describe("será"), describe("estará"),
-                     wantTalk ? "Después hablaremos \(de(thing.definite))." : nil]
+            found = [wantTalk ? "Después hablaremos \(de(thing.definite))." : nil]
         case "nowContrasts":
-            found = [describe("es", prefix: "Hoy ", subjectText: lower), describe("está", prefix: "Ahora ", subjectText: lower),
-                     wantTalk ? "Hoy todos hablan \(de(thing.definite))." : nil]
+            found = [wantTalk ? "Hoy todos hablan \(de(thing.definite))." : nil]
         case "imperfectCloses":
-            found = [describe("estaba"), describe("era"),
-                     wantTalk ? "Todos hablaban \(de(thing.definite))." : nil,
+            found = [wantTalk ? "Todos hablaban \(de(thing.definite))." : nil,
                      wantTalk ? "Nadie preguntaba por \(thing.definite)." : nil]
         case "timeContrasts":
-            found = [describe("era", prefix: "Antes ", subjectText: lower), describe("estaba", prefix: "Ayer ", subjectText: lower),
-                     describe("estará", prefix: "Mañana ", subjectText: lower),
-                     wantTalk ? "Antes todos hablaban \(de(thing.definite))." : nil]
+            found = [wantTalk ? "Antes todos hablaban \(de(thing.definite))." : nil]
         default:
             return nil
         }

@@ -99,3 +99,30 @@ final class VerbFormDataTests: XCTestCase {
         XCTAssertNil(Clitics.imperatives["zzzzz"])
     }
 }
+
+final class FormTableEdgeCaseTests: XCTestCase {
+    func testInvalidAndTruncatedFilesReturnNil() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        XCTAssertNil(FormTable(url: dir.appendingPathComponent("missing.bin")))
+
+        let shortURL = dir.appendingPathComponent("short.bin")
+        try Data([1, 2, 3]).write(to: shortURL)
+        XCTAssertNil(FormTable(url: shortURL))
+
+        let badMagicURL = dir.appendingPathComponent("badmagic.bin")
+        try Data(repeating: 0, count: 64).write(to: badMagicURL)
+        XCTAssertNil(FormTable(url: badMagicURL))
+
+        let truncatedURL = dir.appendingPathComponent("truncated.bin")
+        var header = Data()
+        for word in [FormTable.magic, 100, 100, 100] as [UInt32] {
+            var le = word.littleEndian
+            header.append(Data(bytes: &le, count: 4))
+        }
+        try header.write(to: truncatedURL)
+        XCTAssertNil(FormTable(url: truncatedURL))
+    }
+}

@@ -139,9 +139,10 @@ enum DictionaryIndex {
             var result: [Int] = []
             bytes.withUnsafeBufferPointer { hay in
                 needle.withUnsafeBufferPointer { pin in
+                    guard let hayBase = hay.baseAddress, let pinBase = pin.baseAddress else { return }
                     var offset = 0
-                    while offset < hay.count, let found = memmem(hay.baseAddress! + offset, hay.count - offset, pin.baseAddress!, pin.count) {
-                        let at = hay.baseAddress!.distance(to: found.assumingMemoryBound(to: UInt8.self))
+                    while offset < hay.count, let found = memmem(hayBase + offset, hay.count - offset, pinBase, pin.count) {
+                        let at = hayBase.distance(to: found.assumingMemoryBound(to: UInt8.self))
                         let i = entry(at: at)
                         result.append(i)
                         offset = starts[i + 1]
@@ -154,10 +155,11 @@ enum DictionaryIndex {
         func hasPrefix(_ i: Int, _ prefix: [UInt8]) -> Bool {
             let length = starts[i + 1] - 1 - starts[i]
             guard prefix.count <= length else { return false }
-            return bytes.withUnsafeBufferPointer { memcmp($0.baseAddress! + starts[i], prefix, prefix.count) == 0 }
+            return bytes.withUnsafeBufferPointer {
+                guard let base = $0.baseAddress else { return false }
+                return memcmp(base + starts[i], prefix, prefix.count) == 0
+            }
         }
-
-        func hasPrefixThenSpace(_ i: Int, _ prefix: [UInt8]) -> Bool { hasPrefix(i, prefix + [32]) }
     }
 
     /// The entries plus lookup tables, so the strongest matches are found without scanning every word.
@@ -292,18 +294,14 @@ enum DictionaryIndex {
     /// prefixes, English prefixes / Spanish substrings and English substrings. Queries of 4+ characters also
     /// match near-misses (typos) after the direct matches.
     static func search(_ query: String, scope: SearchScope, category: TypeCategory? = nil, readsTypeFromQuery: Bool = true, isFallback: Bool = false) -> [SearchHit] {
-        var q = query.searchKey
+        let q = query.searchKey
         guard !q.isEmpty else { return [] }
         // "rich food": the type word sets the filter, the rest is what we search for
-        var filter = category
         if !isFallback, readsTypeFromQuery, let parsed = TypeCategory.parse(q) {
-            q = parsed.core
-            filter = category ?? parsed.category
-            let found = search(q, scope: scope, category: filter, isFallback: true)
-            let described = describing(found, as: filter!, matching: q)
+            let filter = category ?? parsed.category
+            let found = search(parsed.core, scope: scope, category: filter, isFallback: true)
+            let described = describing(found, as: filter, matching: parsed.core)
             if !described.isEmpty || category != nil { return described }
-            q = query.searchKey
-            filter = nil
         } else if let category, !isFallback {
             return describing(search(q, scope: scope, category: category, isFallback: true), as: category, matching: q)
         }
@@ -349,8 +347,8 @@ enum DictionaryIndex {
         }
         // "vernos" / "dámelo" / "hacerlo": a verb with pronouns attached, when it isn't an entry of its own.
         // A guess at a slipped spelling ("vamanos") gives way to a plural of a real word ("besadas") or a verb form ("apunalo").
-        if scope != .english, !q.contains(" "), index.spanish[q] == nil, formIDs.isEmpty || Clitics.resolve(q) != nil,
-           let attached = Clitics.resolve(q) ?? Clitics.resolveApproximately(q),
+        if scope != .english, !q.contains(" "), index.spanish[q] == nil,
+           let attached = Clitics.resolve(q) ?? (formIDs.isEmpty ? Clitics.resolveApproximately(q) : nil),
            attached.verb.id != diminutive?.base.id, formIDs.insert(attached.verb.id).inserted {
             ranked.append((0, 0, SearchHit(word: attached.verb, diminutive: nil, senseNote: attached.note, attached: attached)))
         }
@@ -403,18 +401,18 @@ enum DictionaryIndex {
         // Spanish prefixes and substrings: a scan of the short headwords; skipped for one-letter queries
         if scope != .english, q.count >= 2 {
             let flat = index.spanishBytes
-            let qBytes = Array(q.utf8), qSpaced = qBytes + [32]
+            let qSpaced = queryBytes + [32]
             let bareBytes = bare.map { Array($0.utf8) }
-            let inside = Set(flat.entriesContaining(qBytes))
+            let inside = Set(flat.entriesContaining(queryBytes))
             for i in 0..<entries.count {
-                let starts = flat.hasPrefix(i, qBytes) || (bareBytes.map { flat.hasPrefix(i, $0) } ?? false)
+                let starts = flat.hasPrefix(i, queryBytes) || (bareBytes.map { flat.hasPrefix(i, $0) } ?? false)
                 guard starts || inside.contains(i), matched[i].map({ $0.band > 2 }) ?? true else { continue }
                 if starts { consider(i, flat.hasPrefix(i, qSpaced) ? 2 : 4, 0, 0) } else { consider(i, 6, 0, 0) }
             }
         }
         // English text containing the query anywhere: the slowest scan, so only when the stronger matches are few
         if scope != .spanish, englishQuery.count >= 3, matched.count < 60 {
-            for i in index.englishBytes.entriesContaining(Array(englishQuery.utf8)) where matched[i] == nil { consider(i, 6, 3, 1) }
+            for i in index.englishBytes.entriesContaining(englishBytes) where matched[i] == nil { consider(i, 6, 3, 1) }
         }
         // Misspellings only when the direct matches are few: a typo search over every word is the slowest part
         if maxTypos > 0, matched.count < 8 {

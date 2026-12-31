@@ -5,6 +5,7 @@ struct DictionaryView: View {
     @State private var searchText: String = ""
     /// A short message after a row's queue button is tapped.
     @State private var toast: String?
+    @State private var toastTask: Task<Void, Never>?
     @State private var scope: SearchScope = .all
     /// What the searched adjective should describe ("rich" + food); nil leaves the search unfiltered.
     @State private var typeFilter: TypeCategory?
@@ -290,9 +291,10 @@ struct DictionaryView: View {
 
     private func showToast(_ message: String) {
         withAnimation { toast = message }
-        Task {
+        toastTask?.cancel()
+        toastTask = Task {
             try? await Task.sleep(for: .seconds(1.6))
-            withAnimation { toast = nil }
+            if !Task.isCancelled { withAnimation { toast = nil } }
         }
     }
 
@@ -318,6 +320,7 @@ private struct SavedWordsView: View {
     @State private var saved = SavedWords.shared
     @State private var filter = ""
     @State private var toast: String?
+    @State private var toastTask: Task<Void, Never>?
 
     private var hits: [SearchHit] {
         let key = filter.searchKey
@@ -364,7 +367,11 @@ private struct SavedWordsView: View {
 
     private func show(_ message: String) {
         withAnimation { toast = message }
-        Task { try? await Task.sleep(for: .seconds(1.6)); withAnimation { toast = nil } }
+        toastTask?.cancel()
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            if !Task.isCancelled { withAnimation { toast = nil } }
+        }
     }
 }
 

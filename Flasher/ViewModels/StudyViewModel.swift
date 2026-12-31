@@ -95,7 +95,7 @@ final class StudyViewModel {
         let prioritized = store.prioritizedWordIDs()
             .compactMap { Lexicon.shared.wordsByID[$0] }
             .filter { !store.isEffectivelyLearned($0.spanish) && !store.isPermanentlySkipped($0.spanish) }
-            .sorted { store.progressFor($0.spanish).priorityDate! > store.progressFor($1.spanish).priorityDate! }
+            .sorted { (store.progressFor($0.spanish).priorityDate ?? .distantPast) > (store.progressFor($1.spanish).priorityDate ?? .distantPast) }
             .prefix(Self.sessionSize)
         let prioritizedIDs = Set(prioritized.map(\.spanish))
         // Prefer words not answered correctly in the immediately preceding session
@@ -183,7 +183,7 @@ final class StudyViewModel {
         guard let card = currentCard else { return }
         synonymHint = nil
 
-        let input = normalize(userInput)
+        let input = userInput.normalizedAnswer
 
         if isCorrectAnswer(input, for: card.word) {
             resolveCorrect(card)
@@ -207,7 +207,7 @@ final class StudyViewModel {
     }
 
     private func isCorrectAnswer(_ normalizedInput: String, for word: Word) -> Bool {
-        let target = normalize(word.spanish)
+        let target = word.spanish.normalizedAnswer
         if normalizedInput == target { return true }
         // Accept both gendered forms of adjectives (-o / -a swap)
         if word.partOfSpeech == .adjective {
@@ -284,24 +284,14 @@ final class StudyViewModel {
 
     private enum SessionEvent { case correct, wrong }
 
-    private func fireAchievement(_ trigger: AchievementTrigger) {
+    private func fireAchievement(_ trigger: AchievementTrigger, cycle: Int? = nil) {
         guard pendingAchievement == nil else { return }
         guard firedTriggersThisSession.insert(trigger).inserted else { return }
-        if let toast = AchievementMessages.pickUnseen(for: trigger, seen: store.unlockedAchievements) {
-            store.unlock(toast.name)
-            pendingAchievement = toast
-        }
-    }
-
-    private func fireCycledAchievement(_ trigger: AchievementTrigger, cycle: Int) {
-        guard pendingAchievement == nil else { return }
-        guard firedTriggersThisSession.insert(trigger).inserted else { return }
-        guard store.canFireMilestone(trigger, cycle: cycle) else { return }
-        if let toast = AchievementMessages.pickUnseen(for: trigger, seen: store.unlockedAchievements) {
-            store.unlock(toast.name)
-            store.recordMilestoneFired(trigger, cycle: cycle)
-            pendingAchievement = toast
-        }
+        if let cycle, !store.canFireMilestone(trigger, cycle: cycle) { return }
+        guard let toast = AchievementMessages.pickUnseen(for: trigger, seen: store.unlockedAchievements) else { return }
+        store.unlock(toast.name)
+        if let cycle { store.recordMilestoneFired(trigger, cycle: cycle) }
+        pendingAchievement = toast
     }
 
     private func checkAchievements(event: SessionEvent) {
@@ -323,7 +313,7 @@ final class StudyViewModel {
                 (1000, .learned1000, 1000),
             ]
             for (minWords, trigger, cycleSize) in milestones where learned >= minWords {
-                fireCycledAchievement(trigger, cycle: learned / cycleSize)
+                fireAchievement(trigger, cycle: learned / cycleSize)
             }
         case .wrong:
             fireAchievement(.firstWrong)
@@ -342,13 +332,5 @@ final class StudyViewModel {
                 pendingAchievement = toast
             }
         }
-    }
-
-    // MARK: - Helpers
-
-    private func normalize(_ s: String) -> String {
-        s.lowercased()
-            .folding(options: .diacriticInsensitive, locale: .current)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

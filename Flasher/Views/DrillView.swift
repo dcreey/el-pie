@@ -463,12 +463,17 @@ struct DrillSessionView: View {
         guard grade == nil else { return }
         // Typing the form of another tense that fits the sentence counts as picking it
         var card = shown
-        if DrillChecker.grade(typed, answer: card.answer, infinitive: card.infinitive) == .wrong,
-           let option = options.first(where: { DrillChecker.grade(typed, answer: original.choosing($0.drill).answer, infinitive: original.infinitive) != .wrong }) {
-            card = original.choosing(option.drill)
-            chosen = option.drill
-        }
         var result = DrillChecker.grade(typed, answer: card.answer, infinitive: card.infinitive)
+        if result == .wrong,
+           let match = options.lazy.compactMap({ option -> (DrillTense, DrillSentences.Card, DrillGrade)? in
+               let alt = original.choosing(option.drill)
+               let g = DrillChecker.grade(typed, answer: alt.answer, infinitive: original.infinitive)
+               return g == .wrong ? nil : (option.drill, alt, g)
+           }).first {
+            card = match.1
+            chosen = match.0
+            result = match.2
+        }
         // The -se form of the imperfect subjunctive is as right as the -ra form
         if result == .wrong, let other = DrillAlternates.equivalentForms(for: card).first(where: { DrillChecker.grade(typed, answer: $0, infinitive: card.infinitive) != .wrong }) {
             result = .correct
@@ -521,7 +526,6 @@ struct DrillSessionView: View {
         return text.trimmingCharacters(in: .whitespaces)
     }
 }
-
 
 /// What the translator already said, so a sentence that comes up again (a missed card asked a second time) shows at once.
 enum DrillEnglishCache {

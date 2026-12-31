@@ -3,9 +3,10 @@ Usage: curl -s https://kaikki.org/dictionary/Spanish/kaikki.org-dictionary-Spani
 import sys, json, re, collections
 lex, outpath = sys.argv[1], sys.argv[2]
 heads = {}
-for l in open(lex, encoding='utf8'):
-    if l.startswith('W\t'):
-        c = l.split('\t'); heads.setdefault(c[1], int(c[4] or 0))
+with open(lex, encoding='utf8') as f:
+    for l in f:
+        if l.startswith('W\t'):
+            c = l.split('\t'); heads.setdefault(c[1], int(c[4] or 0))
 POS = {'verb','noun','adj','adv','intj','pron','det','prep','conj','num','article','contraction'}
 ex = collections.defaultdict(list); syn = collections.defaultdict(list); ant = collections.defaultdict(list)
 der = collections.defaultdict(list); rel = collections.defaultdict(list); ety = {}
@@ -56,12 +57,12 @@ for line in sys.stdin:
         if len(short) < 60 and len(parts) > 1: short += ' ' + parts[1]
         if len(short) > 170: short = short[:170].rsplit(' ', 1)[0] + '…'
         ety[w] = short
-out = open(outpath, 'w', encoding='utf8')
 n = collections.Counter()
-for w in heads:
-    for pri, es, en, pos in sorted(ex.get(w, []), key=lambda x: (x[0], len(x[1])))[:3]:
-        out.write(f'X\t{w}\t{pos}\t{es}\t{en}\n'); n['X'] += 1
-    for tag, d in (('Y', syn), ('N', ant), ('V', der), ('R', rel)):
-        if d.get(w): out.write(f'{tag}\t{w}\t' + '¦'.join(d[w]) + '\n'); n[tag] += 1
-    if w in ety: out.write(f'T\t{w}\t{ety[w]}\n'); n['T'] += 1
-out.close(); print(dict(n))
+with open(outpath, 'w', encoding='utf8') as out:
+    for w in heads:
+        for pri, es, en, pos in sorted(ex.get(w, []), key=lambda x: (x[0], len(x[1])))[:3]:
+            out.write(f'X\t{w}\t{pos}\t{es}\t{en}\n'); n['X'] += 1
+        for tag, d in (('Y', syn), ('N', ant), ('V', der), ('R', rel)):
+            if d.get(w): out.write(f'{tag}\t{w}\t' + '¦'.join(d[w]) + '\n'); n[tag] += 1
+        if w in ety: out.write(f'T\t{w}\t{ety[w]}\n'); n['T'] += 1
+print(dict(n))

@@ -358,24 +358,28 @@ struct ConjugationView: View {
             .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 12))
     }
 
+    private var columnHeader: some View {
+        HStack(spacing: 0) {
+            Color.clear.frame(width: labelWidth, height: 1)
+            columns { i in
+                VStack(spacing: 0) {
+                    Text(columnTitles[i])
+                    if conjugation.reflexive {
+                        Text(Conjugation.reflexivePronouns[i]).foregroundStyle(.tertiary)
+                    }
+                }
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
     /// The helper verb's forms in each tense with the gerund or participle fixed at the end, so a cell only shows what changes: he, has, ha…
     private func compoundChart(_ form: VerbForm) -> some View {
         let fixed = form == .gerund ? conjugation.gerund : conjugation.participle
         return VStack(spacing: 6) {
-            HStack(spacing: 0) {
-                Color.clear.frame(width: labelWidth, height: 1)
-                columns { i in
-                    VStack(spacing: 0) {
-                        Text(columnTitles[i])
-                        if conjugation.reflexive {
-                            Text(Conjugation.reflexivePronouns[i]).foregroundStyle(.tertiary)
-                        }
-                    }
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                }
-            }
+            columnHeader
             ForEach(Mood.allCases) { mood in
                 let tenses = form.tenses.filter { $0.mood == mood }
                 if !tenses.isEmpty {
@@ -431,21 +435,7 @@ struct ConjugationView: View {
 
     private var chart: some View {
         VStack(spacing: 6) {
-            HStack(spacing: 0) {
-                Color.clear.frame(width: labelWidth, height: 1)
-                columns { i in
-                    VStack(spacing: 0) {
-                        Text(columnTitles[i])
-                        if conjugation.reflexive {
-                            Text(Conjugation.reflexivePronouns[i])
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                }
-            }
+            columnHeader
             ForEach(Mood.allCases) { mood in
                 VStack(spacing: 3) {
                     moodBand(mood)

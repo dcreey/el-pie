@@ -229,7 +229,7 @@ extension SpanishChecker {
         if trigger.influence, trigger.pattern.count == 2, trigger.pattern[0].hasPrefix("~"), trigger.pattern[1] == "que" {
             let lemma = String(trigger.pattern[0].dropFirst())
             var j = i
-            while j < words.count, clitics.contains(words[j]), j == i { j += 1 }
+            if j < words.count, clitics.contains(words[j]) { j += 1 }
             if j < words.count, let slots = VerbForms.index[words[j]], slots.contains(where: { $0.infinitive == lemma || $0.infinitive == lemma + "se" }),
                j + 2 < words.count, words[j + 1] == "a" {
                 var k = j + 2
@@ -262,11 +262,8 @@ extension SpanishChecker {
     /// Only the mood engine's findings, for tests and tuning.
     static func moodIssues(_ text: String) -> [SpanishIssue] {
         let ns = text as NSString
-        guard ns.length > 0, let regex = try? NSRegularExpression(pattern: "\\p{L}+") else { return [] }
-        let tokens: [Token] = regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { match in
-            let word = ns.substring(with: match.range)
-            return Token(text: word, range: match.range, lower: word.lowercased(), key: word.searchKey)
-        }
+        guard ns.length > 0 else { return [] }
+        let tokens = tokenize(text, ns: ns)
         func adjacent(_ i: Int) -> Bool { i + 1 < tokens.count }
         func span(_ a: Int, _ b: Int) -> NSRange { NSUnionRange(tokens[a].range, tokens[b].range) }
         var issues: [SpanishIssue] = []
@@ -297,11 +294,11 @@ extension SpanishChecker {
             let end = sentenceStart.filter { $0 > i }.min() ?? tokens.count
             return start..<end
         }
-        var readings: [Int: VerbReading] = [:]
+        var readings: [Int: VerbReading?] = [:]
         func verb(_ i: Int) -> VerbReading? {
             if let r = readings[i] { return r }
             let r = verbReading(words, i)
-            readings[i] = r
+            readings[i] = .some(r)
             return r
         }
         func question(_ i: Int) -> Bool { isInQuestion(at: tokens[i].range.location, in: text) || {
@@ -330,7 +327,7 @@ extension SpanishChecker {
         func mainVerb(outside start: Int, _ end: Int, nearest wantNearest: Bool = false) -> VerbReading? {
             let s = sentence(of: start)
             // The clause comes first ("Cuando llegues, te llamo"): the main verb follows the next comma
-            if clauseStart.contains(start) || sentenceStart.contains(start) {
+            if clauseStart.contains(start) {
                 var j = end + 1
                 while j < s.upperBound, !clauseStart.contains(j) { j += 1 }
                 while j < s.upperBound { if let r = verb(j), !(j > 0 && words[j - 1] == "que") { return r }; j += 1 }
@@ -365,7 +362,7 @@ extension SpanishChecker {
         func command(outside start: Int, _ end: Int) -> Bool {
             let s = sentence(of: start)
             var j: Int
-            if clauseStart.contains(start) || sentenceStart.contains(start) {
+            if clauseStart.contains(start) {
                 j = end + 1
                 while j < s.upperBound, !clauseStart.contains(j) { j += 1 }
             } else {
@@ -393,12 +390,7 @@ extension SpanishChecker {
             // A command form that isn't also a statement ("ven", "haz", "pon"; "venga" for usted)
             if !slots.isEmpty, slots.allSatisfy({ $0.tense == .imperative || $0.tense == .subjunctivePresent }), slots.contains(where: { $0.tense == .imperative }) { return true }
             // A command with pronouns attached: "avísame", "llámalo", "espérame"
-            let folded = words[j].folding(options: .diacriticInsensitive, locale: Locale(identifier: "es"))
-            for clitic in ["melo", "telo", "selo", "nos", "les", "los", "las", "me", "te", "se", "lo", "la", "le"] where folded.hasSuffix(clitic) && folded.count > clitic.count + 1 {
-                let base = String(folded.dropLast(clitic.count))
-                if VerbForms.index[base]?.contains(where: { $0.tense == .imperative }) == true, words[j] != base { return true }
-            }
-            return false
+            return attachedCommand(j)
         }
         func person(_ r: VerbReading, _ i: Int) -> Int {
             let s = sentence(of: i)
@@ -432,7 +424,7 @@ extension SpanishChecker {
             let (trigger, end, verbAt) = found
             consumed = end
             // "Nadie que…" only counts as a relative at the start of a clause ("nunca le dije a nadie que…" reports)
-            if ["nadie", "ningún", "ninguna"].contains(trigger.pattern[0]), !(clauseStart.contains(i) || sentenceStart.contains(i)) { continue }
+            if ["nadie", "ningún", "ninguna"].contains(trigger.pattern[0]), !clauseStart.contains(i) { continue }
             // "de cuando era niño" (from when): not a time clause to check
             if trigger.need == .time, i > 0, words[i - 1] == "de" { continue }
             // "Para qué" written without its accent is a question, not "para que"
@@ -454,7 +446,7 @@ extension SpanishChecker {
                     "rabia", "lástima", "vergüenza", "~estar", "bueno", "bien", "mal", "raro"].contains($0) }
                 if clause.isIndicative, feeling, said != "qué bueno que", clause.isPast || clause.perfect && !clause.tenses.contains(.present) {
                     // "Me alegro de que terminaron": recorded in Latin America for a real past fact; the standard is the subjunctive
-                    let fix = form(clause, clause.perfect ? .subjunctiveImperfect : .subjunctiveImperfect, clause.first)
+                    let fix = form(clause, .subjunctiveImperfect, clause.first)
                     add(.tip, span(i, clause.last), "After “\(said)” the standard is the subjunctive\(fix.map { ": “\($0)”" } ?? ""). The indicative for something that happened is heard in Latin America, to stress the fact.", fix)
                     continue
                 }
@@ -498,7 +490,7 @@ extension SpanishChecker {
                 // "no creas que" (a negative command) points out a fact: indicative
                 let command = main.map { $0.tenses == [.subjunctivePresent] } ?? false
                 let hedged = main?.tenses == [.conditional]   // "parecería que fuera…"
-                let mainPerson = main.flatMap { m in m.persons.first }
+                let mainPerson = main?.persons.first
                 // "Eso supone que tengamos que esperar": suponer (entail) with a thing as subject takes the subjunctive
                 let entail = main?.infinitive == "suponer" && !(main?.persons.contains(0) ?? false) && !(main?.persons.contains(3) ?? false)
                 if !neg, !hedged, !entail, clause.isSubjunctive {
@@ -539,7 +531,7 @@ extension SpanishChecker {
                     let fix = form(clause, .present, clause.first)
                     let unreal = form(clause, .subjunctiveImperfect, clause.first)
                     flag(clause, from: i, "After “\(said)” Spanish never uses the present subjunctive\(fix.map { ": “\($0)”" } ?? "")\(unreal.map { ". For something unlikely or unreal: “\($0)”" } ?? "").", fix)
-                } else if clause.tenses == [.future], clauseStart.contains(i) || sentenceStart.contains(i) {
+                } else if clause.tenses == [.future], clauseStart.contains(i) {
                     let fix = form(clause, .present, clause.first)
                     flag(clause, from: i, "“Si” never takes the future: for a real condition use the present\(fix.map { ": “\($0)”" } ?? "").", fix)
                 } else if clause.tenses == [.conditional] {
@@ -553,14 +545,13 @@ extension SpanishChecker {
                     } else if clause.tenses == [.subjunctiveImperfect], other.isIndicative, other.tenses.contains(.future) || other.isPresent,
                               !command(outside: i, clause.last) {
                         // "Entendemos si no pudieran…": an unreal si goes with "would" (a command is fine: "si pudieras, llámame")
-                        let fix = form(other, other.perfect ? .conditional : .conditional, other.first)
+                        let fix = form(other, .conditional, other.first)
                         flag(other, from: other.first, "Si + \(clause.perfect ? "pluperfect" : "imperfect") subjunctive (“\(say(clause))”) is about something unreal or unlikely, so the other half takes the conditional\(fix.map { ": “\($0)”" } ?? ""), not the \(other.isPresent ? "present" : "future"). If it's a real possibility, keep the present and use si + present: “si no \(form(clause, .present, clause.first) ?? "…")”.", fix)
                     }
                 }
             case .pastOnly:
-                if !(clause.tenses == [.subjunctiveImperfect]) {
-                    let target: Tense = .subjunctiveImperfect
-                    let fix = form(clause, target, clause.first)
+                if clause.tenses != [.subjunctiveImperfect] {
+                    let fix = form(clause, .subjunctiveImperfect, clause.first)
                     flag(clause, from: i, "“\(said)” only takes a past subjunctive\(fix.map { ": “\($0)”" } ?? "").", fix)
                 }
             case .time:
@@ -648,7 +639,7 @@ extension SpanishChecker {
                 let q = w[0] == "que" ? 0 : 1
                 if let r = governed(after: range.lowerBound + q), r.isIndicative,
                    w[(r.last - range.lowerBound + 1)...].contains(where: { ["alegra", "alegró", "molesta", "molestó", "sorprende", "sorprendió", "gusta", "gustó", "encanta", "preocupa", "preocupó", "importa", "duele", "dolió"].contains($0) }) {
-                    let fix = form(r, r.isPast || r.perfect ? .subjunctivePresent : .subjunctivePresent, r.first)
+                    let fix = form(r, .subjunctivePresent, r.first)
                     flag(r, from: range.lowerBound, "A clause that is the subject of a feeling (“que… me alegra”) is subjunctive\(fix.map { ": “\($0)”" } ?? "").", fix)
                 }
             }
@@ -749,8 +740,6 @@ extension SpanishChecker {
                 }
                 // "o sea" (I mean), "Dios quiera"
                 if k >= range.lowerBound, (words[k] == "o" || words[k] == "ya") && words[j] == "sea" || words[k] == "dios" { continue }
-                // Hubiera + participle also works as "would have" in the main clause
-                if r.perfect, words[j].hasPrefix("hub") { continue }
                 // Quisiera, pudiera, debiera are polite on their own
                 if !r.perfect, ["querer", "poder", "deber"].contains(r.infinitive), r.tenses == [.subjunctiveImperfect] { continue }
                 let before = keys[range.lowerBound..<j].indices.filter { licensors.contains(keys[$0]) }

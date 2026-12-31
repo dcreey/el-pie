@@ -41,6 +41,8 @@ final class FormTable: @unchecked Sendable {
         guard fstat(fd, &info) == 0, info.st_size >= 16 else { return nil }
         let length = Int(info.st_size)
         guard let map = mmap(nil, length, PROT_READ, MAP_PRIVATE, fd, 0), map != MAP_FAILED else { return nil }
+        var kept = false
+        defer { if !kept { munmap(map, length) } }
         let start = UnsafeRawPointer(map)
         base = start
         size = length
@@ -66,6 +68,11 @@ final class FormTable: @unchecked Sendable {
             names.append(String(decoding: UnsafeBufferPointer(start: text + start, count: end - start), as: UTF8.self))
         }
         verbs = names
+        kept = true
+    }
+
+    deinit {
+        if size > 0 { munmap(UnsafeMutableRawPointer(mutating: base), size) }
     }
 
     static let shared: FormTable = {

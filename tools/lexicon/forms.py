@@ -1,11 +1,12 @@
 """Appends noun-form rows to extras.tsv: F <word> <plural> <feminine> <feminine plural> <masculine> <masculine plural> (¦ between alternatives).
 Words that are one form for both sexes (el/la estudiante) get themselves as the feminine.
 Usage: python3 forms.py lexicon.tsv extras.tsv < kaikki.jsonl"""
-import sys, json, re
+import json, sys
 lex, outpath = sys.argv[1], sys.argv[2]
 heads = set()
-for l in open(lex, encoding='utf8'):
-    if l.startswith('W\t') and l.split('\t')[2] == 'noun': heads.add(l.split('\t')[1])
+with open(lex, encoding='utf8') as f:
+    for l in f:
+        if l.startswith('W\t') and l.split('\t')[2] == 'noun': heads.add(l.split('\t')[1])
 found = {}
 for line in sys.stdin:
     if '"es-noun"' not in line: continue

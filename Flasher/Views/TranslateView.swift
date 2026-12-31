@@ -41,9 +41,9 @@ enum TranslationTraps {
 
     /// "estoy muy caliente" → "tengo mucho calor": a feeling said with *estar* + adjective becomes *tener* + noun.
     private static func tener(_ adjectives: String, _ noun: String, feminine: Bool = false) -> (String) -> String {
-        { spanish in
-            let pattern = #"(?<![\p{L}])(estoy|estamos)( muy| tan| demasiado| bastante| un poco)?\s+(?:"# + adjectives + #")s?(?![\p{L}])"#
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return spanish }
+        let pattern = #"(?<![\p{L}])(estoy|estamos)( muy| tan| demasiado| bastante| un poco)?\s+(?:"# + adjectives + #")s?(?![\p{L}])"#
+        let regex = try! NSRegularExpression(pattern: pattern, options: .caseInsensitive)
+        return { spanish in
             var result = spanish
             for match in regex.matches(in: spanish, range: NSRange(spanish.startIndex..., in: spanish)).reversed() {
                 guard let whole = Range(match.range, in: result), let verb = Range(match.range(at: 1), in: result) else { continue }
@@ -60,8 +60,8 @@ enum TranslationTraps {
 
     /// Replaces one wrong form with the right one, keeping a leading capital.
     private static func swap(_ pattern: String, _ replacement: String) -> (String) -> String {
-        { spanish in
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return spanish }
+        let regex = try! NSRegularExpression(pattern: pattern, options: .caseInsensitive)
+        return { spanish in
             var result = spanish
             for match in regex.matches(in: spanish, range: NSRange(spanish.startIndex..., in: spanish)).reversed() {
                 guard let range = Range(match.range, in: result) else { continue }
@@ -220,8 +220,7 @@ enum TranslationTraps {
     /// that can only be a command or subjunctive, and the English reads as a statement, point that out.
     static func moodNote(spanish: String, english: String) -> String? {
         let firstSentence = spanish.split(whereSeparator: { ".!?¡¿\n".contains($0) }).first.map(String.init) ?? spanish
-        guard let regex = try? NSRegularExpression(pattern: "\\p{L}+") else { return nil }
-        var words = regex.matches(in: firstSentence, range: NSRange(firstSentence.startIndex..., in: firstSentence))
+        var words = SpanishChecker.wordRegex.matches(in: firstSentence, range: NSRange(firstSentence.startIndex..., in: firstSentence))
             .compactMap { Range($0.range, in: firstSentence).map { String(firstSentence[$0]).lowercased() } }
         while let first = words.first, ["me", "te", "se", "nos", "os", "no"].contains(first) { words.removeFirst() }
         guard let verb = words.first, let slots = VerbForms.index[verb], !slots.isEmpty,
@@ -338,10 +337,11 @@ enum CountryTranslation {
         var id: String { term }
     }
 
+    private static let segmentRegex = try! NSRegularExpression(pattern: "[^.!?¡¿\\n]+")
+
     /// Words and phrases in the Spanish text that the dictionary marks for the target country, longest phrases first.
     static func slang(in text: String) -> [Slang] {
-        guard let regex = try? NSRegularExpression(pattern: "\\p{L}+") else { return [] }
-        let tokens = regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text).map { String(text[$0]).lowercased() } }
+        let tokens = SpanishChecker.wordRegex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text).map { String(text[$0]).lowercased() } }
         var found: [Slang] = []
         var used = Set<Int>()
         for size in stride(from: min(4, tokens.count), through: 1, by: -1) {
@@ -361,11 +361,10 @@ enum CountryTranslation {
 
     /// Other ways to say a word in the Spanish text that the target country uses: its synonyms that carry a local meaning.
     static func alternatives(in text: String) -> [(String, String)] {
-        guard let regex = try? NSRegularExpression(pattern: "\\p{L}+") else { return [] }
         var result: [(String, String)] = []
         var seen = Set<String>()
         var previous: String?
-        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+        for match in SpanishChecker.wordRegex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             guard let range = Range(match.range, in: text) else { continue }
             let token = String(text[range]).lowercased()
             defer { previous = token }
@@ -390,10 +389,9 @@ enum CountryTranslation {
 
     /// Replaces whole sentences that are just a reaction, keeping the sentence's own punctuation.
     private static func swappingReactions(in text: String) -> (text: String, changes: [(String, String)]) {
-        guard let regex = try? NSRegularExpression(pattern: "[^.!?¡¿\\n]+") else { return (text, []) }
         var result = text
         var changes: [(String, String)] = []
-        for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+        for match in segmentRegex.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
             guard let range = Range(match.range, in: result) else { continue }
             let segment = String(result[range])
             let key = segment.trimmingCharacters(in: .whitespaces).lowercased()
@@ -679,7 +677,6 @@ struct TranslateView: View {
         }
     }
 
-    @ViewBuilder
     /// The re-worded Spanish cards. Each only appears when it says something different from what was typed (ignoring case, accents and punctuation).
     private func alternateTexts(_ output: Output) -> (natural: String?, local: String?, slang: Set<String>) {
         if output.direction == .toEnglish, let backText {
@@ -955,14 +952,18 @@ struct CopiedToast: ViewModifier {
 struct CopyButton: View {
     let text: String
     var identifier = "copy"
-    @ObservedObject private var feedback = CopyFeedback.shared
     @State private var copied = false
+    @State private var resetTask: Task<Void, Never>?
 
     var body: some View {
         Button {
             CopyFeedback.shared.copy(text)
             copied = true
-            Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+            resetTask?.cancel()
+            resetTask = Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                if !Task.isCancelled { copied = false }
+            }
         } label: {
             Image(systemName: copied ? "checkmark" : "doc.on.doc")
                 .font(.footnote.weight(.semibold))

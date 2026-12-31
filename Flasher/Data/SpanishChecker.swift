@@ -47,14 +47,20 @@ enum SpanishChecker {
     }
 
     static let pronounWords: Set<String> = ["me", "te", "se", "nos", "os", "le", "les", "lo", "la", "los", "las"]
+    static let wordRegex = try! NSRegularExpression(pattern: "\\p{L}+")
 
-    static func check(_ text: String) -> [SpanishIssue] {
-        let ns = text as NSString
-        guard ns.length > 0, let regex = try? NSRegularExpression(pattern: "\\p{L}+") else { return [] }
-        let tokens: [Token] = regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { match in
+    static func tokenize(_ text: String, ns: NSString) -> [Token] {
+        guard ns.length > 0 else { return [] }
+        return wordRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { match in
             let word = ns.substring(with: match.range)
             return Token(text: word, range: match.range, lower: word.lowercased(), key: word.searchKey)
         }
+    }
+
+    static func check(_ text: String) -> [SpanishIssue] {
+        let ns = text as NSString
+        guard ns.length > 0 else { return [] }
+        let tokens = tokenize(text, ns: ns)
 
         /// True when only spaces separate token i from the next one (no comma, dash or period between).
         func adjacent(_ i: Int) -> Bool {
@@ -160,7 +166,6 @@ enum SpanishChecker {
         for i in tokens.indices.dropLast() where adjacent(i) && tokens[i].lower == tokens[i + 1].lower && repeatable.contains(tokens[i].lower) {
             add(.grammar, span(i, i + 1), "“\(tokens[i].lower)” is repeated.", tokens[i].lower)
         }
-
 
         return issues.sorted { $0.range.location < $1.range.location }
     }

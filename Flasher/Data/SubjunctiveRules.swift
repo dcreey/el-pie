@@ -11,6 +11,7 @@ extension TenseAlternatives {
     private static let subjects: Set<String> = clitics.union(["no", "yo", "tú", "él", "ella", "usted", "ustedes", "nosotros", "nosotras", "ellos", "ellas"])
     private static let hayaForms = ["haya", "hayas", "haya", "hayamos", "hayáis", "hayan"]
     private static let hubieraForms = ["hubiera", "hubieras", "hubiera", "hubiéramos", "hubierais", "hubieran"]
+    private static let hubieseForms = ["hubiese", "hubieses", "hubiese", "hubiésemos", "hubieseis", "hubiesen"]
     /// Before a "si" these make it "whether", which takes the conditional: "no sé si tendría tiempo".
     private static let asking: Set<String> = ["sé", "sabes", "sabe", "sabemos", "pregunto", "pregunta", "preguntó", "duda", "dudo", "saber", "ver", "averiguar", "comprobar", "ignoro", "imagino"]
     private static let timeWords: [[String]] = [["cuando"], ["apenas"], ["en", "cuanto"], ["hasta", "que"], ["después", "de", "que"], ["tan", "pronto", "como"]]
@@ -84,13 +85,13 @@ extension TenseAlternatives {
             let past: Set<Tense> = [.preterite, .imperfect, .conditional]
             let now: Set<Tense> = [.present, .future]
             let candidate = tokens[j]
-            let isHaya = hayaForms.contains(candidate.text)
-            let isHubiera = hubieraForms.contains(candidate.text) || ["hubiese", "hubieses", "hubiésemos", "hubieseis", "hubiesen"].contains(candidate.text)
+            let hayaPerson = hayaForms.firstIndex(of: candidate.text)
+            let hubieraPerson = hubieraForms.firstIndex(of: candidate.text) ?? hubieseForms.firstIndex(of: candidate.text)
 
             if let lead = finite(main.text, allowed: past, want: past), triggers.contains(lead.verb) {
                 // Past verb + perfect subjunctive → pluperfect subjunctive
-                if isHaya, let part = participle(at: j + 1, tokens), let owner = VerbForms.participleOwners[part.text] {
-                    let fixed = hubieraForms[hayaForms.firstIndex(of: candidate.text) ?? 0] + " " + part.text
+                if let person = hayaPerson, let part = participle(at: j + 1, tokens), let owner = VerbForms.participleOwners[part.text] {
+                    let fixed = hubieraForms[person] + " " + part.text
                     let range = candidate.range.lowerBound..<tokens[part.end].range.upperBound
                     return tenseMatch("sequence-\(owner)", "Pluperfect subjunctive", sentence, replacing(range, in: sentence, with: fixed, matching: candidate.raw),
                                       "After a past verb (**“\(main.text)”**), the perfect subjunctive moves back too: **“\(fixed)”**, the pluperfect subjunctive.",
@@ -106,8 +107,7 @@ extension TenseAlternatives {
             }
             if let lead = finite(main.text, allowed: now, want: now), volition.contains(lead.verb) {
                 // Present verb + pluperfect subjunctive → perfect subjunctive
-                if isHubiera, let part = participle(at: j + 1, tokens), let owner = VerbForms.participleOwners[part.text] {
-                    let person = hubieraForms.firstIndex(of: candidate.text) ?? 0
+                if let person = hubieraPerson, let part = participle(at: j + 1, tokens), let owner = VerbForms.participleOwners[part.text] {
                     let fixed = hayaForms[person] + " " + part.text
                     let range = candidate.range.lowerBound..<tokens[part.end].range.upperBound
                     return tenseMatch("sequence-\(owner)", "Perfect subjunctive", sentence, replacing(range, in: sentence, with: fixed, matching: candidate.raw),
@@ -184,17 +184,19 @@ extension TenseAlternatives {
         for i in tokens.indices.dropLast() where tokens[i].text == "como" && tokens[i + 1].text == "si" {
             guard let j = nextVerb(after: i + 1, tokens) else { continue }
             let candidate = tokens[j]
-            let note = "After **como si** (as if) the verb is always in the subjunctive, because it is an imagined comparison: **“%@”**. It takes the imperfect subjunctive, or the pluperfect for something in the past."
+            func note(_ fixed: String) -> String {
+                "After **como si** (as if) the verb is always in the subjunctive, because it is an imagined comparison: **“\(fixed)”**. It takes the imperfect subjunctive, or the pluperfect for something in the past."
+            }
             if let person = perfectHelper.firstIndex(of: candidate.text), let part = participle(at: j + 1, tokens), let owner = VerbForms.participleOwners[part.text] {
                 let fixed = hubieraForms[person] + " " + part.text
                 let range = candidate.range.lowerBound..<tokens[part.end].range.upperBound
                 return tenseMatch("comosi-\(owner)", "Pluperfect subjunctive", sentence, replacing(range, in: sentence, with: fixed, matching: candidate.raw),
-                                  String(format: note, fixed), verb: baseVerb(owner), focus: ConjugationFocus(form: .participle, tense: .subjunctiveImperfect, person: person))
+                                  note(fixed), verb: baseVerb(owner), focus: ConjugationFocus(form: .participle, tense: .subjunctiveImperfect, person: person))
             }
             if let plain = finite(candidate.text, allowed: [.present, .future, .imperfect, .preterite], want: [.present, .future, .imperfect, .preterite], loose: true),
                let fixed = form(plain.verb, .subjunctiveImperfect, plain.persons) {
                 return tenseMatch("comosi-\(plain.verb)", "Imperfect subjunctive", sentence, replacing(candidate.range, in: sentence, with: fixed, matching: candidate.raw),
-                                  String(format: note, fixed), verb: plain.verb, focus: ConjugationFocus(form: .infinitive, tense: .subjunctiveImperfect, person: plain.persons.min() ?? 0))
+                                  note(fixed), verb: plain.verb, focus: ConjugationFocus(form: .infinitive, tense: .subjunctiveImperfect, person: plain.persons.min() ?? 0))
             }
         }
         return nil
@@ -224,8 +226,7 @@ extension TenseAlternatives {
     private static func aunque(_ tokens: [Token], in sentence: String) -> TenseSuggestion? {
         let future: Set<String> = ["mañana", "próximo", "próxima", "viene"]
         let notTomorrow: Set<String> = ["la", "esta", "cada", "de", "en", "por"]
-        guard let hasFuture = tokens.indices.first(where: { future.contains(tokens[$0].text) && !($0 > 0 && notTomorrow.contains(tokens[$0 - 1].text)) }) else { return nil }
-        _ = hasFuture
+        guard tokens.indices.contains(where: { future.contains(tokens[$0].text) && !($0 > 0 && notTomorrow.contains(tokens[$0 - 1].text)) }) else { return nil }
         for i in tokens.indices where tokens[i].text == "aunque" {
             guard let j = nextVerb(after: i, tokens),
                   let plain = finite(tokens[j].text, allowed: [.present], want: [.present], loose: true),

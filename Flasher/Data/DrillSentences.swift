@@ -231,7 +231,7 @@ enum DrillSentences {
         let people = subject.isPerson
         var shown = dropped.contains(subject.text) ? "" : subject.text
         var complement: String
-        let animal = !people && VerbProfiles.profile(infinitive).kind == .living && !subject.text.isEmpty
+        let animal = !people && profile.kind == .living && !subject.text.isEmpty
         switch usage.valency {
         case "W": complement = ""
         case "D":

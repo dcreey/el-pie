@@ -67,7 +67,7 @@ enum TenseExamples {
     }
 
     /// Bolds `token` wherever it appears as a whole word.
-    static func highlight(_ text: String, tokens: Set<String>, font: Font = .body) -> AttributedString {
+    static func highlight(_ text: String, tokens: Set<String>) -> AttributedString {
         var result = AttributedString(text)
         for token in tokens {
             let pattern = "(?<![\\p{L}])" + NSRegularExpression.escapedPattern(for: token) + "(?![\\p{L}])"
@@ -193,7 +193,7 @@ extension TenseExamples {
     /// A simple made-up sentence that shows the selected form in context. Used when no real sentence has the tense.
     /// `pronouns` are object pronouns to use with the verb: attached to the end of a command, in front of any other form.
     static func generated(tense: Tense, person: Int, conjugation: Conjugation, gloss: String, pronouns: [String] = []) -> ExampleSentence? {
-        guard let form = conjugation.form(tense, person) ?? nil else { return nil }
+        guard let form = conjugation.form(tense, person) else { return nil }
         if conjugation.infinitive == "haber" { return generatedHaber(tense: tense, person: person, form: form) }
         if conjugation.infinitive == "soler" { return generatedSoler(tense: tense, person: person, form: form) }
         if let base = dativeVerbs[conjugation.infinitive] {

@@ -286,7 +286,8 @@ enum DrillDeck {
         let want = count
         for infinitive in DrillSentences.verbList where !used.contains(infinitive) {
             if fresh[true]!.count >= want, fresh[false]!.count >= want { break }
-            guard !progress.item(infinitive, drill).learned, !progress.item(infinitive, drill).inProgress,
+            let item = progress.item(infinitive, drill)
+            guard !item.learned, !item.inProgress,
                   !DrillSentences.subjects(for: infinitive, drill).isEmpty else { continue }
             let irregular = isIrregular(infinitive, in: drill)
             if fresh[irregular]!.count < want { fresh[irregular]!.append(infinitive) }
@@ -390,15 +391,18 @@ enum DrillChecker {
         let given = tidy(typed)
         let wanted = tidy(answer)
         guard !given.isEmpty else { return .wrong }
-        if given == wanted { return .correct }
-        // Without the accent it may be a different form of the verb ("habló" and "hablo"): that is a wrong answer, not a typo
-        if plain(given) == plain(wanted) { return isOtherForm(given, of: infinitive) ? .wrong : .accent }
+        func match(_ target: String) -> DrillGrade? {
+            if given == target { return .correct }
+            // Without the accent it may be a different form of the verb ("habló" and "hablo"): that is a wrong answer, not a typo
+            if plain(given) == plain(target) { return isOtherForm(given, of: infinitive) ? .wrong : .accent }
+            return nil
+        }
+        if let result = match(wanted) { return result }
         // The pronoun in front of a gustar-type verb is part of the sentence, not the verb being drilled
         let clitics = ["me ", "te ", "le ", "nos ", "les "]
-        if let clitic = clitics.first(where: { wanted.hasPrefix($0) }) {
-            let rest = String(wanted.dropFirst(clitic.count))
-            if given == rest { return .correct }
-            if plain(given) == plain(rest) { return isOtherForm(given, of: infinitive) ? .wrong : .accent }
+        if let clitic = clitics.first(where: { wanted.hasPrefix($0) }),
+           let result = match(String(wanted.dropFirst(clitic.count))) {
+            return result
         }
         return .wrong
     }

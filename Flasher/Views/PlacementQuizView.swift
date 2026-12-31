@@ -37,9 +37,6 @@ struct PlacementQuizView: View {
         .navigationTitle("Placement Quiz")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { inputFocused = true }
-        .onChange(of: vm.isComplete) { _, complete in
-            if complete { /* handled by if vm.isComplete above */ }
-        }
     }
 
     private var placementHeader: some View {

@@ -48,10 +48,8 @@ final class PlacementViewModel {
         levelMisses = 0
         cardIndex = 0
 
-        let sample = SeedData.sampleForLevel(level)
-        let byWord = sentencesByWord
-        levelCards = sample.compactMap { word -> CardItem? in
-            guard let sentences = byWord[word.spanish], !sentences.isEmpty else { return nil }
+        levelCards = SeedData.sampleForLevel(level).compactMap { word -> CardItem? in
+            guard let sentences = sentencesByWord[word.spanish], !sentences.isEmpty else { return nil }
             let idx = sentences.indices.randomElement()!
             return CardItem(word: word, sentence: sentences[idx], sentenceIdx: idx)
         }
@@ -61,9 +59,7 @@ final class PlacementViewModel {
 
     func submit() {
         guard let card = currentCard else { return }
-        let input  = normalize(userInput)
-        let target = normalize(card.word.spanish)
-        lastCorrect = input == target
+        lastCorrect = userInput.normalizedAnswer == card.word.spanish.normalizedAnswer
         if !lastCorrect { levelMisses += 1 }
         isShowingResult = true
     }
@@ -99,32 +95,17 @@ final class PlacementViewModel {
             }
             isComplete = true
         } else {
-            // < 3 misses: mark this level as placement-passed and advance
-            let levelIDs = allWords
-                .filter { SeedData.level(for: $0) == currentLevel }
-                .map { $0.spanish }
-            // Mark passed in the store but don't finalize yet (keep going)
-            // We'll finalize at the end or on failure
+            let finishedLevel = currentLevel
             currentLevel += 1
             if currentLevel >= 10 {
-                // Passed all levels
-                let allIDs = allWords.map { $0.spanish }
-                store.markPlacementPassed(wordIDs: allIDs)
+                store.markPlacementPassed(wordIDs: allWords.map(\.spanish))
                 placedAtLevel = 10
                 isComplete = true
             } else {
-                // Batch-pass the finished level and move on
+                let levelIDs = allWords.filter { SeedData.level(for: $0) == finishedLevel }.map(\.spanish)
                 store.markPlacementPassed(wordIDs: levelIDs)
                 loadLevel(currentLevel)
             }
         }
-    }
-
-    // MARK: - Helpers
-
-    private func normalize(_ s: String) -> String {
-        s.lowercased()
-            .folding(options: .diacriticInsensitive, locale: .current)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

@@ -48,12 +48,6 @@ struct HomeView: View {
     private var activeLevelLearned: Int { activeLevelWords.filter { store.isEffectivelyLearned($0.spanish) }.count }
     private var activeLevelSkipped: Int { activeLevelWords.filter { store.isPermanentlySkipped($0.spanish) }.count }
     private var activeLevelLearnable: Int { activeLevelWords.count - activeLevelSkipped }
-    private var activeLevelInProgress: Int {
-        activeLevelWords.filter {
-            let p = store.progressFor($0.spanish)
-            return !p.permanentlySkipped && !p.effectivelyLearned && p.sessionCorrectCount > 0
-        }.count
-    }
 
     var body: some View {
         ScrollView {

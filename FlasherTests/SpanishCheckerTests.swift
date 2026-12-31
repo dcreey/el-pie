@@ -953,3 +953,17 @@ final class MexicanVerbCheckerTests: XCTestCase {
         }
     }
 }
+
+final class SubjunctiveSePersonTests: XCTestCase {
+    func testPluperfectSePreservesPersonInPresentSequence() {
+        let cases = [
+            ("Quiero que hubieses venido.", "Quiero que hayas venido"),
+            ("Quiero que hubiésemos venido.", "Quiero que hayamos venido"),
+            ("Quiero que hubieseis venido.", "Quiero que hayáis venido"),
+            ("Quiero que hubiesen venido.", "Quiero que hayan venido"),
+        ]
+        for (input, expected) in cases {
+            XCTAssertEqual(TenseAlternatives.suggestions(for: input).first?.rewritten, expected, input)
+        }
+    }
+}

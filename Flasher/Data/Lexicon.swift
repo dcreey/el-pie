@@ -148,29 +148,27 @@ final class Lexicon {
         var firstRank: [String: Int] = [:]
         var derived: [String: (base: String, kind: String)] = [:]
 
-        do {
-            // Each line is read on its own, spread over the cores, then the rows are merged in file order
-            let rows: [LexiconRow?] = TSVFile.rows(resource: "lexicon") { cols in
-                switch cols.first ?? "" {
-                case "W" where cols.count >= 6:
-                    guard let pos = Self.partOfSpeech(cols[2]) else { return nil }
-                    let gender = cols[3].isEmpty ? nil : cols[3]
-                    let senses = cols[5].components(separatedBy: " ¦ ").map { Sense(raw: $0) }
-                    return .word(cols[1], Meaning(partOfSpeech: pos, gender: gender, senses: senses), Int(cols[4]) ?? Int.max)
-                case "D" where cols.count >= 4:
-                    return .derived(cols[1].searchKey, cols[2], cols[3])
-                default:
-                    return nil
-                }
+        // Each line is read on its own, spread over the cores, then the rows are merged in file order
+        let rows: [LexiconRow?] = TSVFile.rows(resource: "lexicon") { cols in
+            switch cols.first ?? "" {
+            case "W" where cols.count >= 6:
+                guard let pos = PartOfSpeech(rawValue: cols[2]) else { return nil }
+                let gender = cols[3].isEmpty ? nil : cols[3]
+                let senses = cols[5].components(separatedBy: " ¦ ").map { Sense(raw: $0) }
+                return .word(cols[1], Meaning(partOfSpeech: pos, gender: gender, senses: senses), Int(cols[4]) ?? Int.max)
+            case "D" where cols.count >= 4:
+                return .derived(cols[1].searchKey, cols[2], cols[3])
+            default:
+                return nil
             }
-            for case let row? in rows {
-                switch row {
-                case let .word(word, meaning, rank):
-                    meanings[word, default: []].append(meaning)
-                    if firstRank[word] == nil { firstRank[word] = rank }
-                case let .derived(form, base, kind):
-                    derived[form] = (base, kind)
-                }
+        }
+        for case let row? in rows {
+            switch row {
+            case let .word(word, meaning, rank):
+                meanings[word, default: []].append(meaning)
+                if firstRank[word] == nil { firstRank[word] = rank }
+            case let .derived(form, base, kind):
+                derived[form] = (base, kind)
             }
         }
 
@@ -201,11 +199,9 @@ final class Lexicon {
         }
         var extras: [Word] = []
         extras.reserveCapacity(made.count)
-        for word in made { if let word { extras.append(word); byID[word.spanish] = word } }
+        for case let word? in made { extras.append(word); byID[word.spanish] = word }
         return Words(extra: extras, all: deck + extras, byID: byID)
     }
-
-    private static func partOfSpeech(_ raw: String) -> PartOfSpeech? { PartOfSpeech(rawValue: raw) }
 
     private static let flags: [String: String] = [
         "Mexico": "🇲🇽", "Spain": "🇪🇸", "Chile": "🇨🇱", "Argentina": "🇦🇷", "Rioplatense": "🇦🇷", "Colombia": "🇨🇴",

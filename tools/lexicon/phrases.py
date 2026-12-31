@@ -17,7 +17,8 @@ SKIP_GLOSS = re.compile(r'^(alternative|pronominal|obsolete|misspelling|eye dial
 OTHER = {'noun': 'noun', 'adj': 'adjective', 'adv': 'adverb', 'prep': 'preposition', 'conj': 'conjunction', 'pron': 'pronoun',
          'det': 'article', 'num': 'numeral', 'verb': 'phrase', 'contraction': 'preposition'}
 path = sys.argv[1]
-keep = [l for l in open(path, encoding='utf8') if not l.startswith('W\t') or ' ' not in l.split('\t')[1]]
+with open(path, encoding='utf8') as f:
+    keep = [l for l in f if not l.startswith('W\t') or ' ' not in l.split('\t')[1]]
 seen = {}
 for line in sys.stdin:
     try: e = json.loads(line)
@@ -50,16 +51,17 @@ for line in sys.stdin:
     d = seen.setdefault((w, pos), {'g': gender, 'senses': []})['senses']
     for s in senses:
         if s not in d: d.append(s)
-for l in open('phrases_curated.tsv', encoding='utf8'):
-    if not l.strip() or l.startswith('#'): continue
-    w, g = l.rstrip('\n').split('\t')
-    seen.setdefault((w, 'phrase'), {'g': '', 'senses': []})['senses'].insert(0, g)
-out = open(path, 'w', encoding='utf8')
-out.writelines(keep)
+with open('phrases_curated.tsv', encoding='utf8') as f:
+    for l in f:
+        if not l.strip() or l.startswith('#'): continue
+        w, g = l.rstrip('\n').split('\t')
+        seen.setdefault((w, 'phrase'), {'g': '', 'senses': []})['senses'].insert(0, g)
 n = 0
-for (w, pos), v in seen.items():
-    ss = sorted(v['senses'], key=lambda x: 0 if x.startswith('§') else 1)
-    mex = any(s.startswith('§') for s in ss)
-    out.write('W\t%s\t%s\t%s\t%d\t%s\n' % (w, pos, v['g'], 40000 if mex else 90000, ' ¦ '.join(ss[:6]).replace('\t', ' ')))
-    n += 1
+with open(path, 'w', encoding='utf8') as out:
+    out.writelines(keep)
+    for (w, pos), v in seen.items():
+        ss = sorted(v['senses'], key=lambda x: 0 if x.startswith('§') else 1)
+        mex = any(s.startswith('§') for s in ss)
+        out.write('W\t%s\t%s\t%s\t%d\t%s\n' % (w, pos, v['g'], 40000 if mex else 90000, ' ¦ '.join(ss[:6]).replace('\t', ' ')))
+        n += 1
 print('phrases', n, file=sys.stderr)

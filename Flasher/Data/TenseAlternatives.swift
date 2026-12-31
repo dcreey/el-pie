@@ -33,6 +33,8 @@ enum TenseAlternatives {
     /// Words that tie two verbs together in ways other than "one after the other".
     private static let notSequence: Set<String> = ["cuando", "mientras", "porque", "que", "si", "aunque", "pero", "apenas", "cuanto", "hasta", "como"]
     private static let sequenceLink = try! NSRegularExpression(pattern: #"^(.*?)[,\s]*\b(?:(?:y|e)\s+(?:luego|después|entonces|enseguida)|y|e|luego|después|entonces|enseguida)\s*$"#, options: .caseInsensitive)
+    private static let sentenceRegex = try! NSRegularExpression(pattern: #"[^.!?;\n]+"#)
+    private static let wordRegex = try! NSRegularExpression(pattern: #"\p{L}+"#)
 
     struct Token {
         let text: String
@@ -56,9 +58,8 @@ enum TenseAlternatives {
 
     /// At most two suggestions for the text, in the order the sentences appear.
     static func suggestions(for text: String) -> [TenseSuggestion] {
-        guard let sentences = try? NSRegularExpression(pattern: #"[^.!?;\n]+"#) else { return [] }
         var found: [TenseSuggestion] = []
-        for match in sentences.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+        for match in sentenceRegex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             guard let range = Range(match.range, in: text) else { continue }
             if let suggestion = suggestion(forSentence: String(text[range])) { found.append(suggestion) }
             if found.count == 2 { break }
@@ -69,12 +70,11 @@ enum TenseAlternatives {
     // MARK: - One sentence
 
     private static func suggestion(forSentence sentence: String) -> TenseSuggestion? {
-        guard let letters = try? NSRegularExpression(pattern: #"\p{L}+"#) else { return nil }
-        let tokens: [Token] = letters.matches(in: sentence, range: NSRange(sentence.startIndex..., in: sentence)).compactMap { match in
+        let tokens: [Token] = wordRegex.matches(in: sentence, range: NSRange(sentence.startIndex..., in: sentence)).compactMap { match in
             Range(match.range, in: sentence).map { Token(text: sentence[$0].lowercased(), raw: String(sentence[$0]), range: $0) }
         }
         if let subjunctive = subjunctiveSuggestion(tokens, in: sentence) { return subjunctive }
-        let events = scan(tokens, in: sentence)
+        let events = scan(tokens)
         guard !events.isEmpty else { return nil }
         if let event = events.first(where: { $0.kind == .pluperfect }) {
             if let swapped = pastPerfectToPreterite(event, tokens: tokens, in: sentence) { return swapped }
@@ -98,14 +98,14 @@ enum TenseAlternatives {
         return nil
     }
 
-    private static func scan(_ tokens: [Token], in sentence: String) -> [Event] {
+    private static func scan(_ tokens: [Token]) -> [Event] {
         var events: [Event] = []
         var i = 0
         while i < tokens.count {
-            if let event = compound(at: i, tokens, in: sentence) {
+            if let event = compound(at: i, tokens) {
                 events.append(event)
                 i += event.adverb == nil ? 2 : 3
-            } else if let event = preterite(at: i, tokens, in: sentence) {
+            } else if let event = preterite(at: i, tokens) {
                 events.append(event)
                 i += 1
             } else {
@@ -123,7 +123,7 @@ enum TenseAlternatives {
     }
 
     /// "he comido", "había ido", "ya se había ido".
-    private static func compound(at i: Int, _ tokens: [Token], in sentence: String) -> Event? {
+    private static func compound(at i: Int, _ tokens: [Token]) -> Event? {
         let helper = tokens[i].text
         let perfect = perfectHelper.firstIndex(of: helper)
         let past = pastHelper.firstIndex(of: helper)
@@ -151,7 +151,7 @@ enum TenseAlternatives {
     }
 
     /// A verb form that can only be one person of the preterite ("comí", "se levantó").
-    private static func preterite(at i: Int, _ tokens: [Token], in sentence: String) -> Event? {
+    private static func preterite(at i: Int, _ tokens: [Token]) -> Event? {
         let word = tokens[i].text
         guard !notVerbs.contains(word), let slots = VerbForms.index[word] else { return nil }
         if let entry = Lexicon.shared.wordsByID[word], entry.partOfSpeech != .infinitive { return nil }
@@ -240,7 +240,7 @@ enum TenseAlternatives {
         guard !tokens.contains(where: { blockers.contains($0.text) }),
               let conjugation = Conjugator.conjugate(event.infinitive), let form = conjugation.form(.preterite, event.person),
               let c = tokens.firstIndex(where: { $0.text == "cuando" }) else { return nil }
-        let hasPreterite = { (clause: [Token]) in scan(clause, in: sentence).contains { $0.kind == .preterite } }
+        let hasPreterite = { (clause: [Token]) in scan(clause).contains { $0.kind == .preterite } }
         // Where the pluperfect's unit begins, taking a "ya" in front of it with it
         let before = tokens.last(where: { $0.range.upperBound <= event.start })
         let unitFrom = before?.text == "ya" ? before!.range.lowerBound : event.start

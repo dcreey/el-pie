@@ -45,7 +45,7 @@ enum PersonNouns {
 
     /// A feminine form that is only the woman version of its masculine (dueña, doctora): search shows the pair instead.
     static func isMergedFeminine(_ word: Word) -> Bool {
-        guard masculine[word.spanish] != nil, Lexicon.shared.wordsByID[masculine[word.spanish]!] != nil else { return false }
+        guard let masc = masculine[word.spanish], Lexicon.shared.wordsByID[masc] != nil else { return false }
         let meanings = Lexicon.shared.meanings(for: word.spanish)
         return meanings.allSatisfy { $0.partOfSpeech == .noun } && ownSenses(of: word.spanish).isEmpty
     }

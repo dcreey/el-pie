@@ -9,10 +9,16 @@ extension SpanishChecker {
     // MARK: - Fixed phrases
 
     private struct PhraseRule {
-        let pattern: String
+        let regex: NSRegularExpression
         let kind: SpanishIssue.Kind
         /// The message and suggestion for a match; nil skips it.
         let build: (_ match: NSTextCheckingResult, _ text: NSString) -> (message: String, suggestion: String?)?
+
+        init(pattern: String, kind: SpanishIssue.Kind, build: @escaping (_ match: NSTextCheckingResult, _ text: NSString) -> (message: String, suggestion: String?)?) {
+            self.regex = try! NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
+            self.kind = kind
+            self.build = build
+        }
     }
 
     private static func bounded(_ pattern: String) -> String { "(?<![\\p{L}])" + pattern + "(?![\\p{L}])" }
@@ -96,14 +102,22 @@ extension SpanishChecker {
         let ns = text as NSString
         let whole = NSRange(location: 0, length: ns.length)
         for rule in phraseRules {
-            guard let regex = try? NSRegularExpression(pattern: rule.pattern, options: [.caseInsensitive]) else { continue }
-            for match in regex.matches(in: text, range: whole) {
+            for match in rule.regex.matches(in: text, range: whole) {
                 if let note = rule.build(match, ns) { add(rule.kind, match.range, note.message, note.suggestion) }
             }
         }
     }
 
     // MARK: - Mood after a trigger: "quiero que vienes"
+
+    private static let subjectPronouns: Set<String> = ["yo", "tú", "él", "ella", "usted", "nosotros", "nosotras", "vosotros", "vosotras", "ellos", "ellas", "ustedes"]
+
+    private static func matchTrigger(_ triggers: [[String]], at i: Int, in tokens: [Token], adjacent: (Int) -> Bool) -> [String]? {
+        triggers.first { trigger in
+            i + trigger.count <= tokens.count
+                && (0..<trigger.count).allSatisfy { tokens[i + $0].lower == trigger[$0] && ($0 == 0 || adjacent(i + $0 - 1)) }
+        }
+    }
 
     /// A word that starts a noun phrase: the next word is the subject ("que las luces empiecen"), not the verb.
     private static let nounPhraseStarters: Set<String> = ["el", "la", "los", "las", "un", "una", "unos", "unas", "mi", "mis", "tu", "tus", "su", "sus", "nuestro", "nuestra", "nuestros", "nuestras", "este", "esta", "estos", "estas", "ese", "esa", "esos", "esas"]
@@ -119,7 +133,7 @@ extension SpanishChecker {
         ["antes", "de", "que"], ["a", "menos", "que"], ["con", "tal", "de", "que"], ["sin", "que"], ["para", "que"], ["ojalá", "que"], ["ojalá", "y"], ["ojalá"],
         // More that always take the subjunctive (NGLE ch. 25, 46, 47; see docs/conjugation-drill/subjunctive-rules.md)
         ["pide", "que"], ["pedimos", "que"], ["piden", "que"], ["exijo", "que"], ["exige", "que"], ["ruego", "que"], ["sugiero", "que"], ["recomiendo", "que"],
-        ["aconsejo", "que"], ["prohíbo", "que"], ["permito", "que"], ["deseamos", "que"], ["desea", "que"], ["prefiere", "que"], ["preferimos", "que"],
+        ["aconsejo", "que"], ["prohíbo", "que"], ["permito", "que"], ["deseamos", "que"], ["desea", "que"], ["preferimos", "que"],
         ["dudas", "que"], ["duda", "que"], ["dudamos", "que"], ["niego", "que"], ["niega", "que"],
         ["me", "alegro", "de", "que"], ["se", "alegra", "de", "que"], ["me", "molesta", "que"], ["me", "sorprende", "que"], ["me", "encanta", "que"],
         ["me", "preocupa", "que"], ["me", "da", "miedo", "que"], ["me", "da", "pena", "que"], ["temo", "que"],
@@ -133,12 +147,8 @@ extension SpanishChecker {
 
     /// After these phrases Spanish needs the subjunctive; an indicative-only verb right after one is a mistake.
     static func subjunctiveRules(_ tokens: [Token], text: NSString, adjacent: (Int) -> Bool, span: (Int, Int) -> NSRange, add: SpanishIssueAdder) {
-        let subjects = Set(["yo", "tú", "él", "ella", "usted", "nosotros", "nosotras", "vosotros", "vosotras", "ellos", "ellas", "ustedes"])
         for i in tokens.indices {
-            guard let trigger = subjunctiveTriggers.first(where: { trigger in
-                i + trigger.count <= tokens.count
-                    && (0..<trigger.count).allSatisfy { tokens[i + $0].lower == trigger[$0] && ($0 == 0 || adjacent(i + $0 - 1)) }
-            }) else { continue }
+            guard let trigger = matchTrigger(subjunctiveTriggers, at: i, in: tokens, adjacent: adjacent) else { continue }
             // "¿Para que sirve?" is “para qué” written without its accent, not a trigger
             if trigger == ["para", "que"], isInQuestion(at: tokens[i].range.location, in: text) { continue }
             // "no dudo que es verdad" takes the indicative: the negative flips "dudo que"
@@ -166,7 +176,7 @@ extension SpanishChecker {
                 }
             }
             var last = i + trigger.count - 1
-            while last + 1 < tokens.count, adjacent(last), !nounPhraseStarters.contains(tokens[last + 1].lower), subjects.contains(tokens[last + 1].lower) || tokens[last + 1].lower == "no" || pronounWords.contains(tokens[last + 1].lower) { last += 1 }
+            while last + 1 < tokens.count, adjacent(last), !nounPhraseStarters.contains(tokens[last + 1].lower), subjectPronouns.contains(tokens[last + 1].lower) || tokens[last + 1].lower == "no" || pronounWords.contains(tokens[last + 1].lower) { last += 1 }
             guard last + 1 < tokens.count, adjacent(last), !tokens[last + 1].isCapitalized, !nounPhraseStarters.contains(tokens[last + 1].lower) else { continue }
             let verb = tokens[last + 1]
             let options = Clitics.formOptions(verb.lower)
@@ -174,7 +184,7 @@ extension SpanishChecker {
             guard !tenses.isEmpty, tenses.isDisjoint(with: [.subjunctivePresent, .subjunctiveImperfect]) else { continue }
             // A past fact after a feeling ("me alegro de que terminaron") is recorded in Latin America: the mood engine gives a heads-up instead
             let feelings: Set<String> = ["alegra", "alegro", "gusta", "molesta", "sorprende", "encanta", "preocupa", "miedo", "pena", "lástima", "raro", "temo"]
-            if !trigger.filter({ feelings.contains($0) }).isEmpty, tenses.isSubset(of: [.preterite, .imperfect]) { continue }
+            if trigger.contains(where: feelings.contains), tenses.isSubset(of: [.preterite, .imperfect]) { continue }
             let order = Tense.allCases
             let best = options.min { (order.firstIndex(of: $0.tense) ?? 0) < (order.firstIndex(of: $1.tense) ?? 0) }
             let fix = best.flatMap { Clitics.formOf($0.infinitive, .subjunctivePresent, $0.person) }
@@ -203,12 +213,8 @@ extension SpanishChecker {
     /// Saying what you think or know takes the indicative, so a subjunctive right after one is a mistake.
     /// Negated ("no creo que tengas") and in a question ("¿crees que tenga?") the subjunctive is fine, and those are left alone.
     static func indicativeRules(_ tokens: [Token], text: NSString, adjacent: (Int) -> Bool, span: (Int, Int) -> NSRange, add: SpanishIssueAdder) {
-        let subjects = Set(["yo", "tú", "él", "ella", "usted", "nosotros", "nosotras", "vosotros", "vosotras", "ellos", "ellas", "ustedes"])
         for i in tokens.indices {
-            guard let trigger = indicativeTriggers.first(where: { trigger in
-                i + trigger.count <= tokens.count
-                    && (0..<trigger.count).allSatisfy { tokens[i + $0].lower == trigger[$0] && ($0 == 0 || adjacent(i + $0 - 1)) }
-            }) else { continue }
+            guard let trigger = matchTrigger(indicativeTriggers, at: i, in: tokens, adjacent: adjacent) else { continue }
             // "no creo que", "no me parece que": the negative brings the subjunctive back
             if trigger.first != "no", i > 0, tokens[i - 1].lower == "no", adjacent(i - 1) { continue }
             if isInQuestion(at: tokens[i].range.location, in: text) { continue }
@@ -219,7 +225,7 @@ extension SpanishChecker {
                 if before == "como" || ["sé", "sabe", "sabes", "sabemos", "saben", "pregunto", "pregunta", "preguntó", "ver", "saber", "duda", "dudo"].contains(before) { continue }
             }
             var last = i + trigger.count - 1
-            while last + 1 < tokens.count, adjacent(last), !nounPhraseStarters.contains(tokens[last + 1].lower), subjects.contains(tokens[last + 1].lower) || pronounWords.contains(tokens[last + 1].lower) || (ifClause && tokens[last + 1].lower == "no") { last += 1 }
+            while last + 1 < tokens.count, adjacent(last), !nounPhraseStarters.contains(tokens[last + 1].lower), subjectPronouns.contains(tokens[last + 1].lower) || pronounWords.contains(tokens[last + 1].lower) || (ifClause && tokens[last + 1].lower == "no") { last += 1 }
             guard last + 1 < tokens.count, adjacent(last), !tokens[last + 1].isCapitalized, !nounPhraseStarters.contains(tokens[last + 1].lower) else { continue }
             let verb = tokens[last + 1]
             let options = Clitics.formOptions(verb.lower).filter { $0.tense == .subjunctivePresent && !$0.infinitive.contains(" ") }

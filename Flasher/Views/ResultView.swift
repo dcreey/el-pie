@@ -10,10 +10,8 @@ struct ResultView: View {
     @State private var confirmInput: String = ""
     @FocusState private var confirmFocused: Bool
 
-    private var isCorrect: Bool { result == .correct }
-
     private var confirmMatches: Bool {
-        normalize(confirmInput) == normalize(card.word.spanish)
+        confirmInput.normalizedAnswer == card.word.spanish.normalizedAnswer
     }
 
     var body: some View {
@@ -111,17 +109,11 @@ struct ResultView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(isCorrect ? .green : .red)
+                .tint(.green)
                 .padding(.horizontal)
             }
         }
         .padding(.vertical)
-    }
-
-    private func normalize(_ s: String) -> String {
-        s.lowercased()
-            .folding(options: .diacriticInsensitive, locale: .current)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private var iconName: String {

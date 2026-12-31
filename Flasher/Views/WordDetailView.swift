@@ -11,11 +11,11 @@ struct WordDetailView: View {
     var focus: ConjugationFocus?
 
     @State private var confirmation: String?
+    @State private var confirmTask: Task<Void, Never>?
 
     private var progress: WordProgress { store.progressFor(word.spanish) }
     private var sentences: [VocabSentence] { SeedData.sentencesByWord[word.spanish] ?? [] }
     private var shownDiminutive: Diminutive? { diminutive ?? DiminutiveResolver.resolve(word.spanish) }
-    private var synonyms: [String] { SeedData.synonyms[word.spanish]?.sorted() ?? [] }
     /// A phrase verb ("darse cuenta") gets its own phrase conjugation below, so it doesn't also show a second table.
     private var conjugation: Conjugation? { word.partOfSpeech == .infinitive && phraseVerb == nil ? Conjugator.conjugate(word.spanish) : nil }
     private var phraseVerb: PhraseVerb? { PhraseVerb.find(for: word) }
@@ -345,9 +345,10 @@ struct WordDetailView: View {
 
     private func confirm(_ message: String) {
         withAnimation { confirmation = message }
-        Task {
+        confirmTask?.cancel()
+        confirmTask = Task {
             try? await Task.sleep(for: .seconds(2))
-            withAnimation { confirmation = nil }
+            if !Task.isCancelled { withAnimation { confirmation = nil } }
         }
     }
 

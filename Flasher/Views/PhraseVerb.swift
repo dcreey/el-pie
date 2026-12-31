@@ -665,7 +665,8 @@ struct PhraseVerb {
         // An infinitive up front ("acabar de", "darse cuenta de"), optionally after "no"
         for position in 0..<min(2, tokens.count) where position == 0 || tokens[0] == "no" {
             let verb = tokens[position].lowercased()
-            guard let known = Lexicon.shared.wordsByID[verb] ?? Lexicon.shared.wordsByID[String(verb.dropLast(2))],
+            let plain = verb.hasSuffix("se") ? String(verb.dropLast(2)) : nil
+            guard let known = Lexicon.shared.wordsByID[verb] ?? plain.flatMap({ Lexicon.shared.wordsByID[$0] }),
                   known.partOfSpeech == .infinitive,
                   let conjugation = Conjugator.conjugate(verb) else { continue }
             let plus = tokens.suffix(from: position + 1).filter { $0 != "+" && $0 != "gerundio" }
@@ -745,11 +746,9 @@ enum WordLinks {
         // Participles and gerunds link to their verb: "echado", "echando" → echar
         if let owner = VerbForms.participleOwners[lower], let word = words[owner] { return word }
         if let owner = VerbForms.gerunds[lower.searchKey], let word = words[owner] { return word }
-        for candidate in [String(lower.dropLast(2)), String(lower.dropLast()), String(lower.dropLast(2)) + "o"] where candidate.count >= 3 {
-            if lower.hasSuffix("es"), candidate == String(lower.dropLast(2)), let word = words[candidate] { return word }
-            if lower.hasSuffix("s"), candidate == String(lower.dropLast()), let word = words[candidate] { return word }
-            if lower.hasSuffix("as"), candidate.hasSuffix("o"), let word = words[candidate] { return word }
-        }
+        if lower.hasSuffix("es"), lower.count >= 5, let word = words[String(lower.dropLast(2))] { return word }
+        if lower.hasSuffix("s"), lower.count >= 4, let word = words[String(lower.dropLast())] { return word }
+        if lower.hasSuffix("as"), lower.count >= 4, let word = words[String(lower.dropLast(2)) + "o"] { return word }
         if lower.hasSuffix("a"), let word = words[String(lower.dropLast()) + "o"] { return word }
         return nil
     }

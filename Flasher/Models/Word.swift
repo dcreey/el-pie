@@ -30,6 +30,15 @@ struct VocabSentence: Identifiable, Codable {
     }
 }
 
+extension String {
+    /// Lowercased, accent-free, trimmed form for comparing typed flashcard answers.
+    var normalizedAnswer: String {
+        lowercased()
+            .folding(options: .diacriticInsensitive, locale: .current)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
 private extension String {
     var decodedSentence: String {
         var s = self
