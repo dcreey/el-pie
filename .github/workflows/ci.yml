@@ -42,6 +42,12 @@ jobs:
           TEST_RUNNER_CI: '1' # reaches the tests as CI: more time for the speed tests (timeLimit in SearchRankingTests.swift)
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r in sorted(d, reverse=True) if "iOS" in r for x in d[r] if x["name"].startswith("iPhone")))')
+          # Match scripts/test-ci.sh: skip the 4 slow exhaustive data audits (run in scripts/test-integration.sh) so CI stays under 5 minutes (lab rule 25).
           xcodebuild test -project Flasher.xcodeproj -scheme Flasher -only-testing:FlasherTests \
+            -parallel-testing-enabled NO \
+            -skip-testing:FlasherTests/DrillSentencesTests/testMostCommonVerbsInEveryDrillTense \
+            -skip-testing:FlasherTests/DrillSentencesTests/testRarerVerbsAreWellFormed \
+            -skip-testing:FlasherTests/DrillSentencesTests/testSentenceVariantsPassTheChecker \
+            -skip-testing:FlasherTests/MoodCheckerCoverageTests/testReport \
             -destination "id=$UDID" -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO > test.log 2>&1 || {
             tail -60 test.log; grep -m10 -E 'error:|failed|xcodebuild: error' test.log | sed 's/^/::error::/'; exit 1; }
